@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Download, Smartphone, X, Sparkles } from "lucide-react"
+import { Download, Smartphone, X } from "lucide-react"
 import { usePwaInstall } from "@/hooks/use-pwa-install"
 import { PwaIosDialog } from "@/components/pwa/pwa-ios-dialog"
 import { useSidebarOptional } from "@/components/ui/sidebar"
@@ -112,25 +112,19 @@ export function MobilePwaBanner() {
           >
             <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-neutral-900/95 dark:bg-neutral-900/95 border border-white/15 dark:border-white/15 backdrop-blur-2xl shadow-2xl shadow-black/40 text-white">
               {/* NayPict App Icon */}
-              <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/10 border border-primary/30 shadow-xs">
-                <NaypictLogo className="size-5 text-primary" />
-                <span className="absolute -top-1 -right-1 flex size-3 items-center justify-center rounded-full bg-primary text-[8px] text-primary-foreground font-bold shadow-xs">
-                  <Sparkles className="size-2 text-white" />
-                </span>
+              <div className="relative flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-800 border border-white/15">
+                <NaypictLogo className="size-5 text-white" />
               </div>
 
               {/* Title & Subtitle */}
               <div className="flex flex-col min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold tracking-tight text-white truncate">
+                  <span className="text-xs font-medium tracking-tight text-white truncate">
                     NayPict
-                  </span>
-                  <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-primary/20 text-primary border border-primary/30 uppercase tracking-wider">
-                    PWA
                   </span>
                 </div>
                 <p className="text-[11px] text-neutral-300 leading-tight truncate">
-                  {isIos ? "Add to Home Screen for fullscreen" : "Fast, offline & fullscreen gallery"}
+                  {isIos ? "Add to Home Screen for full screen" : "Install for offline access and full screen"}
                 </p>
               </div>
 

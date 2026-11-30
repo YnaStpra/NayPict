@@ -290,7 +290,7 @@ export function PhotoBatchDownloadDialog({
       }, 10000)
 
       setStatus("success")
-      toast.success(`Successfully packaged & downloaded ${finishedCount - failures.length} media files!`)
+      toast.success(`Downloaded ${finishedCount - failures.length} media files`)
       onSuccess?.()
     } catch (err: unknown) {
       if (signal.aborted) return

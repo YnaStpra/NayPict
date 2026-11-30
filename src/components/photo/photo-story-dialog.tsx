@@ -198,15 +198,15 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
     try {
       const shared = await shareStoryImage(currentBlob, photo?.name || "NayPict Photo");
       if (shared) {
-        toast.success("Ready to share to Instagram Story!");
+        toast.success("Story card shared");
       } else {
         // Fallback: Download and copy link
         downloadStoryCard(currentBlob, `${photo?.name || "photo"}-story.png`);
-        toast.info("Image downloaded! Open Instagram to share your Story.");
+        toast.info("Image saved. Open Instagram to share.");
       }
     } catch {
       downloadStoryCard(currentBlob, `${photo?.name || "photo"}-story.png`);
-      toast.info("Image downloaded to device.");
+      toast.info("Image saved to device");
     } finally {
       setIsSharing(false);
     }
@@ -218,7 +218,7 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
   const handleDownload = () => {
     if (!currentBlob) return;
     downloadStoryCard(currentBlob, `${photo?.name?.replace(/\.[^/.]+$/, "") || "naypict"}-story.png`);
-    toast.success("High-res 1080x1920 Story Card downloaded!");
+    toast.success("Story card saved");
   };
 
   /**
@@ -229,10 +229,10 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
     const success = await copyStoryImageToClipboard(currentBlob);
     if (success) {
       setCopied(true);
-      toast.success("Story Card image copied to clipboard!");
+      toast.success("Story card copied");
       setTimeout(() => setCopied(false), 2500);
     } else {
-      toast.error("Clipboard copy not supported in this browser. Use Download instead.");
+      toast.error("Clipboard copy is not supported in this browser.");
     }
   };
 
@@ -243,9 +243,9 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
     if (!photoUrl) return;
     try {
       await navigator.clipboard.writeText(photoUrl);
-      toast.success("Media link copied to clipboard!");
+      toast.success("Link copied");
     } catch {
-      toast.error("Failed to copy link.");
+      toast.error("Could not copy link.");
     }
   };
 

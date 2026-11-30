@@ -275,12 +275,12 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
 
     if (!trimmedName) {
       nameInputRef.current?.focus();
-      toast.error("Name is required to post a comment!");
+      toast.error("Please enter your name.");
       return;
     }
     if (!trimmedContent) {
       contentInputRef.current?.focus();
-      toast.error("Comment content cannot be empty!");
+      toast.error("Please enter a comment.");
       return;
     }
 
@@ -449,7 +449,7 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
           c.commentId === commentId ? { ...c, isHearted: res.isHearted } : c
         )
       );
-      toast.success(res.isHearted ? "Comment hearted by photographer! ❤️" : "Heart removed");
+      toast.success(res.isHearted ? "Comment hearted" : "Heart removed");
     } catch (err: unknown) {
       toast.error((err as Error)?.message || "Failed to toggle heart");
     } finally {
@@ -481,7 +481,7 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
           return (parseUtcTime(b.createTime) ?? 0) - (parseUtcTime(a.createTime) ?? 0);
         });
       });
-      toast.success(res.isPinned ? "Comment pinned to top! 📌" : "Comment unpinned");
+      toast.success(res.isPinned ? "Comment pinned" : "Comment unpinned");
     } catch (err: unknown) {
       toast.error((err as Error)?.message || "Failed to toggle pin");
     } finally {

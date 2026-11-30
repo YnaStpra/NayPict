@@ -102,13 +102,13 @@ export default function Page() {
   function addAlbum(name: string) {
     albumAdd({ name })
       .then(() => {
-        toast.success(`Album "${name}" created successfully!`)
+        toast.success(`Album "${name}" created`)
         emitCatalogSync("album")
         void refreshAlbumData()
       })
       .catch((err: unknown) => {
         console.error("Failed to add album:", err)
-        toast.error((err as Error)?.message || "Failed to create album.")
+        toast.error((err as Error)?.message || "Could not create album.")
       })
   }
 
@@ -125,12 +125,12 @@ export default function Page() {
       setAlbums(orderedAlbums)
       setAlbumListKey((prev) => prev + 1)
       setIsReordering(false)
-      toast.success(t("orderSaved") || "Album order saved successfully!")
+      toast.success(t("orderSaved") || "Album order saved")
       emitCatalogSync("album")
       void refreshAlbums()
     } catch (err: unknown) {
       console.error("Failed to save album order:", err)
-      toast.error((err as Error)?.message || t("orderSaveFailed") || "Failed to save album order.")
+      toast.error((err as Error)?.message || t("orderSaveFailed") || "Could not save album order.")
     }
   }
 
@@ -159,7 +159,7 @@ export default function Page() {
       .catch((err) => {
         console.error("Failed to delete album:", err)
         setAlbums(previousAlbums)
-        toast.error("Failed to delete album.")
+        toast.error("Could not delete album.")
       })
   }
 
@@ -167,7 +167,7 @@ export default function Page() {
     setAlbums((prev) => prev.filter((a) => a.albumId !== album.albumId))
     albumArchive({ albumId: album.albumId })
       .then(() => {
-        toast.success(`Album "${album.name}" archived successfully!`)
+        toast.success(`Archived "${album.name}"`)
         emitCatalogSync("all")
         refreshAlbums()
       })

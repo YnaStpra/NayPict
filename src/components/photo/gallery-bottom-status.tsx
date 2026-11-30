@@ -68,31 +68,31 @@ export function GalleryBottomStatus({
 
   const getSubtitle = () => {
     try {
-      if (type === "album") return t("bottom.endOfAlbum") || "You've reached the end of this album"
-      if (type === "trash") return t("bottom.endOfTrash") || "You've reached the end of trash items"
-      if (type === "archive") return t("bottom.endOfArchive") || "You've reached the end of archived items"
-      return t("bottom.endOfGallery") || "You've reached the end • Stay tuned for new memories!"
+      if (type === "album") return t("bottom.endOfAlbum") || "End of album"
+      if (type === "trash") return t("bottom.endOfTrash") || "End of trash"
+      if (type === "archive") return t("bottom.endOfArchive") || "End of archive"
+      return t("bottom.endOfGallery") || "End of gallery"
     } catch {
-      if (type === "album") return "You've reached the end of this album"
-      if (type === "trash") return "You've reached the end of trash items"
-      if (type === "archive") return "You've reached the end of archived items"
-      return "You've reached the end • Stay tuned for new memories!"
+      if (type === "album") return "End of album"
+      if (type === "trash") return "End of trash"
+      if (type === "archive") return "End of archive"
+      return "End of gallery"
     }
   }
 
   const getLoadingText = () => {
     try {
-      return t("bottom.loadingMore") || "Loading more media..."
+      return t("bottom.loadingMore") || "Loading more..."
     } catch {
-      return "Loading more media..."
+      return "Loading more..."
     }
   }
 
   const getAllLoadedText = (count: number) => {
     try {
-      return t("bottom.allLoaded", { count }) || `All ${count} media loaded`
+      return t("bottom.allLoaded", { count }) || `All ${count} items loaded`
     } catch {
-      return `All ${count} media loaded`
+      return `All ${count} items loaded`
     }
   }
 

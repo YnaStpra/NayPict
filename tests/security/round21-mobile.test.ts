@@ -20,7 +20,7 @@ describe('Round 21 Mobile Optimization & PWA Suite (Android & iOS)', () => {
       // Verify Web Share API and Clipboard fallback
       assert.ok(content.includes('navigator.share'), 'Must call navigator.share for native OS share sheets on Android/iOS');
       assert.ok(content.includes('navigator.clipboard.writeText'), 'Must provide fallback to clipboard copy');
-      assert.ok(content.includes('Album link copied to clipboard!'), 'Must notify user when link is copied');
+      assert.ok(content.includes('Album link copied'), 'Must notify user when link is copied');
     });
   });
 

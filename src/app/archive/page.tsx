@@ -218,7 +218,7 @@ export default function ArchivePage() {
     albumUnarchive({ albumId: album.albumId })
       .then(() => {
         setArchivedAlbums((prev) => prev.filter((a) => a.albumId !== album.albumId))
-        toast.success(`Album "${album.name}" restored from archive!`)
+        toast.success(`Restored "${album.name}" from archive`)
         refreshAlbums()
         emitCatalogSync("all")
       })
@@ -232,7 +232,7 @@ export default function ArchivePage() {
     albumDelete({ albumId: album.albumId })
       .then(() => {
         setArchivedAlbums((prev) => prev.filter((a) => a.albumId !== album.albumId))
-        toast.success(`Album "${album.name}" deleted successfully!`)
+        toast.success(`Deleted "${album.name}"`)
         refreshAlbums()
         emitCatalogSync("all")
       })

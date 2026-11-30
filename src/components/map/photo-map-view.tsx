@@ -475,7 +475,7 @@ export default function PhotoMapView() {
       if (mapInstanceRef.current) {
         mapInstanceRef.current.flyTo([loc.latitude, loc.longitude], 15, { duration: 1.2 })
       }
-      toast.success("Location enabled! Showing media near you.")
+      toast.success("Location enabled")
     } else {
       setLocationGuideOpen(true)
     }
@@ -544,7 +544,7 @@ export default function PhotoMapView() {
       if (mapInstanceRef.current) {
         mapInstanceRef.current.flyTo([loc.latitude, loc.longitude], 15, { duration: 1.2 })
       }
-      toast.success("Centered on your current location!")
+      toast.success("Centered on your location")
       setShowLocationPrompt(false)
     } else {
       // If permission is denied or blocked, display step-by-step device unblock guide
@@ -941,7 +941,7 @@ export default function PhotoMapView() {
       })
       setActivePhotoIndex(0)
 
-      toast.success(`Media "${photo.name}" set as map pin cover!`)
+      toast.success(`"${photo.name}" set as map cover`)
     },
     []
   )
@@ -2044,18 +2044,18 @@ export default function PhotoMapView() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
-                  <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/25">
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60">
                     Interactive Map
                   </span>
                   <span className="text-[10px] text-muted-foreground font-medium flex items-center gap-1">
-                    <ShieldCheck className="size-3 text-emerald-500" /> Strictly Private
+                    <ShieldCheck className="size-3 text-emerald-500 stroke-[1.5]" /> Private
                   </span>
                 </div>
-                <p className="text-xs font-bold text-foreground leading-snug">
-                  Enabling location unlocks an exciting experience while exploring this website
+                <p className="text-xs font-medium text-foreground leading-snug">
+                  Allow location access to find nearby photos
                 </p>
                 <p className="text-[11px] text-muted-foreground leading-relaxed mt-1">
-                  Your location is used solely to enhance interactive features like discovering photos taken near you and calculating distances. Your location data is strictly private and will never be shared with or disclosed to anyone.
+                  Your location stays in your browser to show nearby photos and distances. It is never stored or shared.
                 </p>
                 <div className="flex items-center gap-2 mt-2.5">
                   <Button

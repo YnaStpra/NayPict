@@ -606,9 +606,9 @@ export default function AdminPhotosPage() {
           <div className="flex h-screen items-center justify-center p-6 text-center">
             <div className="max-w-md space-y-3">
               <ShieldAlert className="size-12 text-destructive mx-auto" />
-              <h2 className="text-xl font-bold">Access Denied</h2>
+              <h2 className="text-xl font-bold">Access Restricted</h2>
               <p className="text-sm text-muted-foreground">
-                This page is reserved exclusively for System Administrators.
+                Please sign in with an administrator account to view this page.
               </p>
             </div>
           </div>
@@ -726,7 +726,7 @@ export default function AdminPhotosPage() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
                 <Input
                   type="text"
-                  placeholder="Search media by title, filename (.jpg, .mp4, etc.), date, or device..."
+                  placeholder="Search media"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-9 pr-8 text-xs h-9 bg-muted/40 rounded-xl"

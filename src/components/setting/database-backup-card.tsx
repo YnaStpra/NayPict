@@ -46,11 +46,11 @@ export function DatabaseBackupCard() {
     setDownloading(true)
     try {
       await downloadEncryptedBackup(password.trim() || undefined)
-      toast.success("Encrypted database backup downloaded successfully!")
+      toast.success("Encrypted backup downloaded")
       setPassword("")
       fetchStats()
     } catch (err: any) {
-      toast.error(err?.message || "Failed to export database backup")
+      toast.error(err?.message || "Could not export backup")
     } finally {
       setDownloading(false)
     }
@@ -58,8 +58,8 @@ export function DatabaseBackupCard() {
 
   return (
     <SettingItem
-      title="Database Backup & Disaster Recovery"
-      description="Create encrypted AES-256-GCM snapshots of your SQLite database to protect against data loss."
+      title="Database Backup"
+      description="Create an encrypted snapshot (AES-256-GCM) of the local SQLite database."
     >
       <div className="w-full flex flex-col gap-3">
         {/* Database Metric Badges */}
@@ -94,7 +94,7 @@ export function DatabaseBackupCard() {
             <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               type="password"
-              placeholder="Custom backup password (optional)"
+              placeholder="Backup password (optional)"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={downloading}
@@ -113,7 +113,7 @@ export function DatabaseBackupCard() {
             ) : (
               <Download className="size-3.5 stroke-[1.5] mr-1.5" />
             )}
-            {downloading ? "Encrypting & Exporting..." : "Export Encrypted Backup"}
+            {downloading ? "Exporting..." : "Export backup"}
           </Button>
         </div>
 

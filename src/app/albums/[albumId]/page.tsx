@@ -106,7 +106,7 @@ export default function Page() {
     try {
       await albumUnarchive({ albumId })
       setIsArchived(false)
-      toast.success("Album restored from archive!")
+      toast.success("Album restored from archive")
       refreshAlbums()
       emitCatalogSync("all")
     } catch (err) {
@@ -349,7 +349,7 @@ export default function Page() {
         }
       }
 
-      toast.success("Media albums updated successfully!")
+      toast.success("Albums updated")
       void refreshAlbums()
       emitCatalogSync("all")
 
@@ -359,7 +359,7 @@ export default function Page() {
       }
     } catch (err) {
       console.error("Failed to update media albums:", err)
-      toast.error("Failed to update media albums.")
+      toast.error("Could not update albums.")
     }
   }
 
@@ -393,9 +393,9 @@ export default function Page() {
       const isPinned = res.isPinned
 
       if (isPinned) {
-        toast.success("Item pinned to the top of album!")
+        toast.success("Pinned to top of album")
       } else {
-        toast.success("Item unpinned from album.")
+        toast.success("Unpinned from album")
       }
       emitCatalogSync("album")
     } catch (err: unknown) {
@@ -431,7 +431,7 @@ export default function Page() {
           console.error("Failed to share album:", err)
           try {
             await navigator.clipboard.writeText(shareUrl)
-            toast.success("Album link copied to clipboard!")
+            toast.success("Album link copied")
           } catch {
             toast.error("Failed to copy album link.")
           }
@@ -440,7 +440,7 @@ export default function Page() {
     } else if (typeof navigator !== "undefined" && navigator.clipboard) {
       try {
         await navigator.clipboard.writeText(shareUrl)
-        toast.success("Album link copied to clipboard!")
+        toast.success("Album link copied")
       } catch {
         toast.error("Failed to copy album link.")
       }

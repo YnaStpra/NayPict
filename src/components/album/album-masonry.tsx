@@ -331,7 +331,7 @@ export function AlbumMasonry({
           {emptyTitle || "No albums yet"}
         </h3>
         <p className="text-sm text-muted-foreground max-w-sm">
-          {emptyDescription || "No albums have been added by the administrator yet. Please check back later!"}
+          {emptyDescription || "No albums yet."}
         </p>
       </div>
     )

@@ -149,7 +149,7 @@ export default function DuplicatesPage() {
 
     photoRecycle({ photoIds: allDuplicateIds })
       .then(() => {
-        toast.success(`Successfully cleaned ${allDuplicateIds.length} duplicate items!`)
+        toast.success(`Removed ${allDuplicateIds.length} duplicate items`)
         fetchDuplicates()
       })
       .catch((err) => {

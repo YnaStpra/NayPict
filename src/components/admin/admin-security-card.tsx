@@ -182,10 +182,10 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <ShieldCheck className="size-5 text-primary" />
-              <CardTitle className="text-lg font-semibold">Security Center & Active Sessions</CardTitle>
+              <CardTitle className="text-lg font-semibold">Security & Active Sessions</CardTitle>
             </div>
             <CardDescription className="text-xs">
-              Monitor active device sessions, manage authentication credentials, and elevate administrative privileges.
+              Review active device sessions, 2FA status, and recent security events.
             </CardDescription>
           </div>
 
@@ -208,7 +208,7 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
           {/* Administrator Role Badge */}
           <Badge className="bg-primary/15 text-primary border-primary/30 gap-1.5 py-1 px-2.5">
             <ShieldCheck className="size-3.5" />
-            <span>Administrator Access Active</span>
+            <span>Admin Access</span>
           </Badge>
 
           {/* 2FA Status Badge */}
