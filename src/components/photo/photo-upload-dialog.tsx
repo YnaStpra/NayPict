@@ -835,7 +835,7 @@ export function PhotoUploadDialog() {
           const dupPhotoId = existsResult.photoId
           if (item.albumId && dupPhotoId) {
             await albumAddPhoto({ albumIds: [item.albumId], photoIds: [dupPhotoId] })
-            toast.success("Video already exists in gallery, automatically linked to album!")
+            toast.success("Video already in gallery; added to album")
           }
           setPreviews((prev) => prev.map((p) => (p.id === item.id ? { ...p, progress: 100, status: "skipped" } : p)))
           return
@@ -990,7 +990,7 @@ export function PhotoUploadDialog() {
         const dupPhotoId = existsResult.photoId
         if (item.albumId && dupPhotoId) {
           await albumAddPhoto({ albumIds: [item.albumId], photoIds: [dupPhotoId] })
-          toast.success("Photo already exists in gallery, automatically linked to album!")
+          toast.success("Photo already in gallery; added to album")
         }
 
         // Record duplicate pair for end-of-upload review modal with existing photo details
@@ -1217,11 +1217,11 @@ export function PhotoUploadDialog() {
         const photoSuccessCount = successCount - videoSuccessCount
 
         if (photoSuccessCount > 0 && videoSuccessCount > 0) {
-          toast.success(`Upload complete: ${photoSuccessCount} photo(s) and ${videoSuccessCount} video(s) uploaded successfully!`)
+          toast.success(`Uploaded ${photoSuccessCount} photo(s) and ${videoSuccessCount} video(s)`)
         } else if (videoSuccessCount > 0) {
-          toast.success(`Upload complete: ${videoSuccessCount} video(s) uploaded successfully!`)
+          toast.success(`Uploaded ${videoSuccessCount} video(s)`)
         } else {
-          toast.success(`Upload complete: ${photoSuccessCount} photo(s) uploaded successfully!`)
+          toast.success(`Uploaded ${photoSuccessCount} photo(s)`)
         }
       }
 
@@ -1230,7 +1230,7 @@ export function PhotoUploadDialog() {
         const dups = [...detectedDuplicatesRef.current]
         setDuplicatePairs(dups)
         setShowDuplicateModal(true)
-        toast.warning(`Detected ${dups.length} duplicate media file(s). Please review them below!`)
+        toast.warning(`${dups.length} duplicate item(s) found for review`)
       }
       return
     }
@@ -1345,7 +1345,7 @@ export function PhotoUploadDialog() {
       }
       setDuplicatePairs([])
       setShowDuplicateModal(false)
-      toast.success(`Successfully discarded ${duplicatePairs.length} duplicate item(s)!`)
+      toast.success(`Removed ${duplicatePairs.length} duplicate item(s)`)
     } catch {
       toast.error("Failed to delete duplicate items.")
     }

@@ -77,59 +77,59 @@ export default function AdminPage() {
 
   const adminActions = [
     {
-      title: "Manage Photos & Upload",
-      description: "Upload new photos, batch manage, set download protection, and organize your gallery.",
+      title: "Photos & Uploads",
+      description: "Upload media, edit details in bulk, and set download permissions.",
       icon: <Image className="size-5 stroke-[1.5] text-muted-foreground" />,
-      actionLabel: "Go to Photos",
+      actionLabel: "Open Photos",
       onClick: () => router.push("/photos"),
       primaryAction: () => openUpload(null),
       primaryLabel: "Upload Photo",
     },
     {
-      title: "Manage Albums",
-      description: "Create new albums, edit details, and use Automatic Cover Selection.",
+      title: "Albums",
+      description: "Create albums, update details, and choose cover photos.",
       icon: <FolderOpen className="size-5 stroke-[1.5] text-muted-foreground" />,
-      actionLabel: "Go to Albums",
+      actionLabel: "Open Albums",
       onClick: () => router.push("/albums"),
     },
     {
       title: "Storage Settings",
-      description: "Configure your Cloudflare R2 storage providers for photo & video uploads and media delivery.",
+      description: "Configure storage providers for uploads and media delivery.",
       icon: <Database className="size-5 stroke-[1.5] text-muted-foreground" />,
-      actionLabel: "Configure Storage",
+      actionLabel: "Manage Storage",
       onClick: () => router.push("/storage"),
     },
     {
-      title: "Storage Cleaner & Health",
-      description: "Scan Cloudflare R2 buckets for orphan files, incomplete uploads, and broken records to free up bucket space.",
+      title: "Storage Cleaner",
+      description: "Scan buckets for unused files, incomplete uploads, and broken records.",
       icon: <BrushCleaning className="size-5 stroke-[1.5] text-muted-foreground" />,
       actionLabel: "Open Cleaner",
       onClick: () => router.push("/admin/cleaner"),
     },
     {
-      title: "Media Insights & Analytics",
-      description: "Analyze public visitor traffic, view trends, top viewed media, and engagement metrics.",
+      title: "Insights & Analytics",
+      description: "Review visitor traffic, popular media, and engagement trends.",
       icon: <BarChart3 className="size-5 stroke-[1.5] text-muted-foreground" />,
       actionLabel: "View Insights",
       onClick: () => router.push("/admin/insights"),
     },
     {
       title: "Trash & Recovery",
-      description: "View recycled items, restore deleted photos and videos, or permanently purge storage.",
+      description: "Review removed items, restore files, or delete them permanently.",
       icon: <Trash2 className="size-5 stroke-[1.5] text-muted-foreground" />,
       actionLabel: "Open Trash",
       onClick: () => router.push("/trash"),
     },
     {
       title: "Landing Priority Photos",
-      description: "Choose up to 50 photos guaranteed to appear mixed randomly in every visitor's landing page infinite gallery.",
+      description: "Select up to 50 photos to feature in the landing gallery.",
       icon: <Star className="size-5 stroke-[1.5] text-muted-foreground" />,
-      actionLabel: priorityCount !== null ? `Edit Priority Photos (${priorityCount}/50)` : "Edit Priority Photos",
+      actionLabel: priorityCount !== null ? `Edit Priority (${priorityCount}/50)` : "Edit Priority",
       onClick: () => setPriorityDialogOpen(true),
     },
     {
       title: "System Settings",
-      description: "Manage site title, language, theme preferences, and security settings.",
+      description: "Manage site title, language, theme, and security preferences.",
       icon: <Settings className="size-5 stroke-[1.5] text-muted-foreground" />,
       actionLabel: "Open Settings",
       onClick: () => router.push("/settings"),
@@ -149,7 +149,7 @@ export default function AdminPage() {
                 <BreadcrumbItem>
                   <BreadcrumbPage className="font-semibold flex items-center gap-2">
                     <ShieldCheck className="size-4 text-primary" />
-                    <span>Admin Control Portal</span>
+                    <span>Admin Dashboard</span>
                   </BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
@@ -167,10 +167,10 @@ export default function AdminPage() {
                   <span>Admin session active</span>
                 </div>
                 <h1 className="text-2xl md:text-3xl font-medium tracking-tight text-foreground">
-                  {title} Admin Portal
+                  {title} Admin
                 </h1>
                 <p className="text-muted-foreground text-sm max-w-2xl">
-                  Manage your public photo gallery, upload high-resolution media, organize albums, and configure storage.
+                  Manage gallery media, upload photos and videos, organize albums, and configure storage.
                 </p>
               </div>
 
@@ -180,7 +180,7 @@ export default function AdminPage() {
                 onClick={() => openUpload(null)}
               >
                 <Upload className="size-4 stroke-[1.5]" />
-                <span>Upload New Photos</span>
+                <span>Upload Media</span>
               </Button>
             </div>
           </div>

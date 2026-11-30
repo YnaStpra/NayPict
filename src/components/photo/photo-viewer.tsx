@@ -634,7 +634,7 @@ async function copySlideToClipboard(slide?: PhotoSlideType | null, shareUrl?: st
         }
 
         await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })])
-        toast.success("Image copied to clipboard! You can paste it directly.")
+        toast.success("Image copied to clipboard")
         return true
       }
     } catch {
@@ -645,10 +645,10 @@ async function copySlideToClipboard(slide?: PhotoSlideType | null, shareUrl?: st
   // Fallback to copying URL
   try {
     await navigator.clipboard.writeText(urlToCopy)
-    toast.success("Link copied to clipboard!")
+    toast.success("Link copied")
     return true
   } catch {
-    toast.error("Failed to copy to clipboard")
+    toast.error("Could not copy link")
     return false
   }
 }
@@ -1892,7 +1892,7 @@ export function PhotoViewer({
       reactionSync.toggleReaction(currentPhoto.photoId, "love")
     }
     trackVisitorMedia(currentPhoto.photoId, "reaction")
-    toast.success("Hearted!", { duration: 1200 })
+    toast.success("Liked", { duration: 1200 })
   }, [photos, viewIndex, isAdmin])
 
   const [slideshowRequested, setSlideshowRequested] = useState(false)

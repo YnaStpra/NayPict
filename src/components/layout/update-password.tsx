@@ -76,7 +76,7 @@ export function UpdatePassword({ open, onOpenChange }: UpdatePasswordProps) {
     setLoading(true)
     try {
       await userSetUserPassword({ password: nextPassword })
-      toast.success(t("success") || "Password updated successfully!")
+      toast.success(t("success") || "Password updated")
       onOpenChange(false)
       resetForm()
     } catch (err: any) {

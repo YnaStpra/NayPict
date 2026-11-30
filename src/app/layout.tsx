@@ -117,22 +117,15 @@ export default async function RootLayout({ children }: RootLayoutProps) {
     <html lang={locale} className={`${geist.variable} dark`} suppressHydrationWarning>
       <head>
         {/* Instant zero-FOUC theme resolution before browser paint */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme')||(document.cookie.match(/theme=([^;]+)/)||[])[1]||'dark';if(t==='light'){document.documentElement.classList.remove('dark');document.documentElement.classList.add('light');}else{document.documentElement.classList.remove('light');document.documentElement.classList.add('dark');}}catch(e){}})()`,
-          }}
-        />
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/scripts/theme-init.js" />
         {Array.from(preconnectOrigins).flatMap((origin) => [
           <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />,
           <link key={`pre-${origin}`} rel="preconnect" href={origin} crossOrigin="anonymous" />,
         ])}
         <link rel="preload" href="/worklets/smooth-corners.js" as="script" />
         <link rel="preload" href="/worklets/skeleton-shimmer.js" as="script" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `if(typeof CSS!=='undefined'&&'paintWorklet' in CSS){try{CSS.paintWorklet.addModule('/worklets/smooth-corners.js');CSS.paintWorklet.addModule('/worklets/skeleton-shimmer.js')}catch(e){}}`,
-          }}
-        />
+        <script src="/scripts/paint-worklets.js" defer />
         {/* Speculation Rules API: Native Chromium 0ms instant prerender and prefetch */}
         <script
           type="speculationrules"

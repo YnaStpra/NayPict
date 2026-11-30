@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Share, PlusSquare, Sparkles, Smartphone, Check } from "lucide-react"
+import { Share, PlusSquare, Smartphone, Check } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -65,10 +65,9 @@ export function PwaIosDialog({ open, onOpenChange }: PwaIosDialogProps) {
             </div>
           </div>
 
-          {/* Benefit Badge */}
-          <div className="flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/15 px-3 py-2 text-[11px] text-muted-foreground">
-            <Sparkles className="size-3.5 text-primary shrink-0" />
-            <span>Opens instantaneously without browser URL bar and enables offline media caching.</span>
+          <div className="flex items-center gap-2 rounded-lg bg-muted/50 border border-border/60 px-3 py-2 text-[11px] text-muted-foreground">
+            <Smartphone className="size-3.5 stroke-[1.5] text-muted-foreground shrink-0" />
+            <span>Opens full-screen from your home screen with offline caching.</span>
           </div>
         </div>
 

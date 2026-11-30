@@ -208,8 +208,8 @@ async function resolveValidatedAuth(rawCookie: string | null): Promise<{
     };
   }
 
-  // Verify session inactivity timeout (idle timeout defense, default 7 days)
-  const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (7 * 24 * 60 * 60 * 1000);
+  // Verify session inactivity timeout (idle timeout defense, default 24 hours)
+  const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (24 * 60 * 60 * 1000);
   if (authInfo.sessions && authInfo.sessions.length > 0) {
     const activeSession = authInfo.sessions.find((s) => s.uuid === uuid);
     if (activeSession?.lastActive && (Date.now() - activeSession.lastActive > SESSION_IDLE_TIMEOUT_MS)) {
@@ -283,4 +283,4 @@ async function security(c: Context, next: Next) {
   return next();
 }
 
-export { security, checkIsAdmin };
+export { SYSTEM_PATHS, isSystemPath, security, checkIsAdmin };

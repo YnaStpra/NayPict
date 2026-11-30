@@ -184,7 +184,7 @@ export default function Page() {
       }
       setSortKey('nearby')
       setGroupByDate(false)
-      toast.success("Photos sorted by distance from your current location!")
+      toast.success("Sorted by distance from your location")
       return
     }
 
@@ -462,7 +462,7 @@ export default function Page() {
         }
       }
 
-      toast.success("Media albums updated successfully!")
+      toast.success("Albums updated")
       void refreshAlbums()
       emitCatalogSync("all")
 

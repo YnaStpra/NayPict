@@ -975,6 +975,19 @@ a,
   }
 }
 
+/* Global right-click & drag protection active for non-admin visitors */
+html[data-right-click-guard="true"] img,
+html[data-right-click-guard="true"] video {
+  -webkit-user-drag: none !important;
+  user-select: none !important;
+}
+
+html[data-right-click-guard="true"] .photo-viewer img,
+html[data-right-click-guard="true"] .photo-viewer video,
+html[data-right-click-guard="true"] [data-photo-item] img {
+  -webkit-touch-callout: none !important;
+}
+
 
 
 

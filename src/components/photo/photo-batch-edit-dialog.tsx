@@ -435,7 +435,7 @@ export function PhotoBatchEditDialog({
         setLatitude(lat.toString())
         setLongitude(lng.toString())
         setCoordInput(decimalToDms(lat, lng))
-        toast.success("Device GPS coordinates captured successfully!")
+        toast.success("Location coordinates updated")
       },
       (error) => {
         setIsLocating(false)

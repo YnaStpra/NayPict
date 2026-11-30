@@ -375,7 +375,7 @@ export function LandingPriorityDialog({
             <Input
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Search public photos by name..."
+              placeholder="Search public photos"
               className="pl-9 h-9"
             />
           </div>

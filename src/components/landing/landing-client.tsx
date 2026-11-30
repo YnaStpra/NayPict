@@ -233,11 +233,11 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
             <h1 className="text-xl sm:text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight text-white leading-[1.08] [text-shadow:_0_2px_12px_rgba(0,0,0,0.95),_0_4px_28px_rgba(0,0,0,0.9)]">
               Visual Stories,<br />
               <span className="text-neutral-200 font-normal [text-shadow:_0_2px_12px_rgba(0,0,0,0.95),_0_4px_28px_rgba(0,0,0,0.9)]">
-                Captured in Stillness.
+                Kept in Stillness
               </span>
             </h1>
             <p className="text-[11px] sm:text-xs md:text-sm text-neutral-200 font-normal leading-relaxed max-w-[290px] sm:max-w-sm md:max-w-md pt-0.5 line-clamp-2 md:line-clamp-none [text-shadow:_0_1px_8px_rgba(0,0,0,0.95)]">
-              Glide freely through the infinite canvas. Tap any frame to inspect high-resolution photographs.
+              Browse the gallery canvas. Select any frame to view the full image.
             </p>
           </div>
         </div>

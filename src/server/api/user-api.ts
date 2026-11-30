@@ -25,9 +25,10 @@ export function registerUserApi(app: Hono<HonoEnv>) {
     return c.json(result.ok(data));
   });
 
-  // Add user.
+  // Add user (Guarded by Administrative Sudo Mode).
   app.post('/user/add', async (c: Context) => {
     const currentUserId = getUserId();
+    await sudoService.requireSudo(currentUserId);
     const params = await c.req.json<UserAddBo>();
     await userService.add(params);
     logSecurityAudit({
@@ -39,9 +40,10 @@ export function registerUserApi(app: Hono<HonoEnv>) {
     return c.json(result.ok());
   });
 
-  // Modify user information.
+  // Modify user information (Guarded by Administrative Sudo Mode).
   app.post('/user/set', async (c: Context) => {
     const currentUserId = getUserId();
+    await sudoService.requireSudo(currentUserId);
     const params = await c.req.json<UserSetBo>();
     await userService.set(params, currentUserId);
     logSecurityAudit({
@@ -54,9 +56,10 @@ export function registerUserApi(app: Hono<HonoEnv>) {
     return c.json(result.ok());
   });
 
-  // Modify the current login user password.
+  // Modify the current login user password (Guarded by Administrative Sudo Mode).
   app.post('/user/setUserPassword', async (c: Context) => {
     const currentUserId = getUserId();
+    await sudoService.requireSudo(currentUserId);
     const clientIp = getClientIp(c);
     const rateLimit = await passwordChangeRateLimiter.consume(`${currentUserId}:${clientIp}`);
     if (!rateLimit.allowed) {

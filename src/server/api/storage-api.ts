@@ -29,9 +29,10 @@ export function registerStorageApi(app: Hono<HonoEnv>) {
     return c.json(result.ok(data));
   });
 
-  // Add the current user's storage configuration.
+  // Add the current user's storage configuration (Guarded by Administrative Sudo Mode).
   app.post('/storage/add', async (c: Context) => {
     const userId = getUserId();
+    await sudoService.requireSudo(userId);
     const body = await c.req.json<StorageInto>();
     await storageService.add(body, userId);
     logSecurityAudit({
@@ -65,8 +66,9 @@ export function registerStorageApi(app: Hono<HonoEnv>) {
     return c.json(result.ok());
   });
 
-  // Toggles the enabled state of a specified storage configuration, Does not return business data.
+  // Toggles the enabled state of a specified storage configuration (Guarded by Administrative Sudo Mode).
   app.post('/storage/toggleStatus', async (c: Context) => {
+    await sudoService.requireSudo(getUserId());
     const body = await c.req.json<StorageToggleStatusBo>();
     await storageService.toggleStatus(body);
     logSecurityAudit({

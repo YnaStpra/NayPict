@@ -12,13 +12,35 @@ export function getClientIp(c: Context): string {
     return cfConnectingIp;
   }
 
-  // 2. Direct edge proxy header (Vercel / reverse proxy)
+  // 2. Vercel network-verified edge header (stripped and set exclusively by Vercel Edge infrastructure)
+  if (process.env.VERCEL === '1') {
+    const vercelForwarded = c.req.header('x-vercel-forwarded-for');
+    if (vercelForwarded) {
+      const parts = vercelForwarded.split(',').map((p) => p.trim()).filter(Boolean);
+      for (let i = parts.length - 1; i >= 0; i--) {
+        if (isValidIp(parts[i])) {
+          return parts[i];
+        }
+      }
+    }
+  }
+
+  // Only trust generic proxy headers when running behind a verified platform proxy or non-production environment
+  const isTrustedProxyEnv =
+    process.env.NODE_ENV !== 'production' ||
+    Boolean(process.env.VERCEL || process.env.CF_PAGES || process.env.TRUST_PROXY_HEADERS === 'true');
+
+  if (!isTrustedProxyEnv) {
+    return 'unknown';
+  }
+
+  // 3. Direct edge proxy header (Vercel / reverse proxy)
   const xRealIp = c.req.header('x-real-ip')?.trim();
   if (xRealIp && isValidIp(xRealIp)) {
     return xRealIp;
   }
 
-  // 3. Fallback to rightmost valid IP in x-forwarded-for (appended by the nearest trusted reverse proxy)
+  // 4. Fallback to rightmost valid IP in x-forwarded-for (appended by the nearest trusted reverse proxy)
   const forwardedFor = c.req.header('x-forwarded-for');
   if (forwardedFor) {
     const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);

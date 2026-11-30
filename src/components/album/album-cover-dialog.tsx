@@ -60,7 +60,7 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
     setSaving(true)
     try {
       await albumSetCover({ albumId: album.albumId, photoId: suggestedCandidate.photoId })
-      toast.success("Album cover updated!")
+      toast.success("Album cover updated")
       onSuccess()
       onOpenChange(false)
     } catch (err: unknown) {
@@ -75,7 +75,7 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
     setSaving(true)
     try {
       await albumSetCover({ albumId: album.albumId, photoId })
-      toast.success("Album cover updated!")
+      toast.success("Album cover updated")
       onSuccess()
       onOpenChange(false)
     } catch (err: unknown) {
@@ -90,7 +90,7 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
     setSaving(true)
     try {
       await albumSetCover({ albumId: album.albumId, autoSelect: true })
-      toast.success("Automatic cover selection applied!")
+      toast.success("Automatic cover selected")
       onSuccess()
       onOpenChange(false)
     } catch (err: unknown) {

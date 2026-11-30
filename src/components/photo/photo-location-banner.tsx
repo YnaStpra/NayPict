@@ -57,7 +57,7 @@ export function PhotoLocationBanner({ onLocationGranted }: PhotoLocationBannerPr
     const loc = await requestLocation(true)
     if (loc) {
       setDismissed(true)
-      toast.success("Location enabled! Showing photos closest to you.")
+      toast.success("Location enabled")
       onLocationGranted?.()
     } else {
       // If permission is denied or blocked, display step-by-step device unblock guide
@@ -113,7 +113,7 @@ export function PhotoLocationBanner({ onLocationGranted }: PhotoLocationBannerPr
                 {loading ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin mr-1.5" />
-                    <span>Detecting Location...</span>
+                    <span>Locating...</span>
                   </>
                 ) : (
                   <>

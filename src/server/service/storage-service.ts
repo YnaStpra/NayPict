@@ -91,10 +91,10 @@ function getStorageMasterKey(): string {
 async function decryptStorageCredentials(storage: Storage): Promise<Storage> {
   const masterKey = getStorageMasterKey();
   const accessKey = storage.accessKey
-    ? await decryptData(storage.accessKey, masterKey, { failClosed: true })
+    ? await decryptData(storage.accessKey, masterKey, { failClosed: true, scope: 'storage' })
     : storage.accessKey;
   const secretKey = storage.secretKey
-    ? await decryptData(storage.secretKey, masterKey, { failClosed: true })
+    ? await decryptData(storage.secretKey, masterKey, { failClosed: true, scope: 'storage' })
     : storage.secretKey;
   return {
     ...storage,
@@ -196,8 +196,8 @@ const storageService = {
     }
 
     const masterKey = getStorageMasterKey();
-    const accessKey = params.accessKey?.trim() ? await encryptData(params.accessKey.trim(), masterKey) : (params.accessKey ?? null);
-    const secretKey = params.secretKey?.trim() ? await encryptData(params.secretKey.trim(), masterKey) : (params.secretKey ?? null);
+    const accessKey = params.accessKey?.trim() ? await encryptData(params.accessKey.trim(), masterKey, { scope: 'storage' }) : (params.accessKey ?? null);
+    const secretKey = params.secretKey?.trim() ? await encryptData(params.secretKey.trim(), masterKey, { scope: 'storage' }) : (params.secretKey ?? null);
 
     await orm.insert(storageTab).values({
       ...params,
@@ -287,12 +287,12 @@ const storageService = {
     };
 
     if (params.accessKey !== undefined) {
-      updateValues.accessKey = params.accessKey?.trim() ? await encryptData(params.accessKey.trim(), masterKey) : null;
+      updateValues.accessKey = params.accessKey?.trim() ? await encryptData(params.accessKey.trim(), masterKey, { scope: 'storage' }) : null;
     }
 
     const cleanSecretKey = params.secretKey?.trim();
     if (cleanSecretKey) {
-      updateValues.secretKey = await encryptData(cleanSecretKey, masterKey);
+      updateValues.secretKey = await encryptData(cleanSecretKey, masterKey, { scope: 'storage' });
     }
 
     await orm.update(storageTab)
@@ -343,9 +343,9 @@ const storageService = {
       if (!storageList.length && process.env.R2_BUCKET_NAME && process.env.R2_ACCESS_KEY_ID) {
         const mediaGatewayUrl = process.env.R2_MEDIA_GATEWAY_URL || process.env.R2_PUBLIC_URL;
         const masterKey = getStorageMasterKey();
-        const encryptedAccessKey = await encryptData(process.env.R2_ACCESS_KEY_ID.trim(), masterKey);
+        const encryptedAccessKey = await encryptData(process.env.R2_ACCESS_KEY_ID.trim(), masterKey, { scope: 'storage' });
         const encryptedSecretKey = process.env.R2_SECRET_ACCESS_KEY?.trim()
-          ? await encryptData(process.env.R2_SECRET_ACCESS_KEY.trim(), masterKey)
+          ? await encryptData(process.env.R2_SECRET_ACCESS_KEY.trim(), masterKey, { scope: 'storage' })
           : '';
 
         const defaultR2: Storage = {

@@ -163,7 +163,7 @@ export function PhotoLocationMap({
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(`${latNum.toFixed(6)}, ${lngNum.toFixed(6)}`)
       setCopiedCoords(true)
-      toast.success("GPS coordinates copied to clipboard!")
+      toast.success("Coordinates copied")
       setTimeout(() => setCopiedCoords(false), 2000)
     }
   }

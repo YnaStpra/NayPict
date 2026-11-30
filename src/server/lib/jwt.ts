@@ -1,5 +1,6 @@
 import { sign, verify } from 'hono/jwt';
 import { type JWTPayload } from 'hono/utils/jwt/types';
+import { TOKEN_COOKIE_MAX_AGE } from '@/server/const/global';
 
 // This module handles JWT generation and verification for login sessions.
 
@@ -33,7 +34,7 @@ async function createLoginToken(userId: string, uuid: string, tokenVersion: numb
     aud: 'naypict-web',
     nbf: now - 5, // 5 seconds tolerance for clock drift
     iat: now,
-    exp: now + 60 * 60 * 24 * 30,
+    exp: now + TOKEN_COOKIE_MAX_AGE,
   };
 
   return sign(payload, secret);

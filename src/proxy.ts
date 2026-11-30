@@ -207,8 +207,8 @@ export async function proxy(req: NextRequest) {
     return safeLoginRedirect(req);
   }
 
-  // Verify session inactivity timeout (idle timeout defense, default 7 days)
-  const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (7 * 24 * 60 * 60 * 1000);
+  // Verify session inactivity timeout (idle timeout defense, default 24 hours)
+  const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (24 * 60 * 60 * 1000);
   if (authInfo.sessions && authInfo.sessions.length > 0) {
     const activeSession = authInfo.sessions.find((s) => s.uuid === uuid);
     if (activeSession?.lastActive && (Date.now() - activeSession.lastActive > SESSION_IDLE_TIMEOUT_MS)) {
@@ -220,11 +220,19 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  if (isSystemPath(pathname) && authInfo.type !== UserTypeEnum.ADMIN) {
-    const notFoundUrl = req.nextUrl.clone();
-    notFoundUrl.pathname = '/_not-found';
+  if (isSystemPath(pathname)) {
+    if (authInfo.type !== UserTypeEnum.ADMIN) {
+      const notFoundUrl = req.nextUrl.clone();
+      notFoundUrl.pathname = '/_not-found';
 
-    return NextResponse.rewrite(notFoundUrl, { status: 404 });
+      return NextResponse.rewrite(notFoundUrl, { status: 404 });
+    }
+
+    const res = NextResponse.next();
+    res.headers.set('Cache-Control', 'no-store, private, max-age=0');
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.headers.set('X-Frame-Options', 'DENY');
+    return res;
   }
 
   return NextResponse.next();

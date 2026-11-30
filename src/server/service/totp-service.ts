@@ -70,7 +70,7 @@ const totpService = {
     try {
       const data = JSON.parse(row.value) as TotpUserData;
       if (data.secret) {
-        data.secret = await decryptData(data.secret, getEncryptionKey(), { failClosed: true });
+        data.secret = await decryptData(data.secret, getEncryptionKey(), { failClosed: true, scope: 'totp' });
       }
       return data;
     } catch {
@@ -93,7 +93,7 @@ const totpService = {
       secret = secret || generateTotpSecret();
       generatedBackupCodes = plainCodes;
       const key = this.getSettingKey(userId);
-      const encryptedSecret = await encryptData(secret, getEncryptionKey());
+      const encryptedSecret = await encryptData(secret, getEncryptionKey(), { scope: 'totp' });
       const data: TotpUserData = {
         secret: encryptedSecret,
         enabled: Boolean(existingData?.enabled),
@@ -152,7 +152,7 @@ const totpService = {
     }
 
     const key = this.getSettingKey(userId);
-    const encryptedSecret = await encryptData(secret, getEncryptionKey());
+    const encryptedSecret = await encryptData(secret, getEncryptionKey(), { scope: 'totp' });
     const updatedData: TotpUserData = {
       secret: encryptedSecret,
       enabled: true,
@@ -229,7 +229,7 @@ const totpService = {
     }
 
     const key = this.getSettingKey(userId);
-    const encryptedSecret = await encryptData(existingData.secret, getEncryptionKey());
+    const encryptedSecret = await encryptData(existingData.secret, getEncryptionKey(), { scope: 'totp' });
     const updatedData: TotpUserData = {
       ...existingData,
       secret: encryptedSecret,
@@ -317,7 +317,7 @@ const totpService = {
     remainingCodes.splice(matchedIndex, 1);
 
     const key = this.getSettingKey(userId);
-    const encryptedSecret = await encryptData(data.secret, getEncryptionKey());
+    const encryptedSecret = await encryptData(data.secret, getEncryptionKey(), { scope: 'totp' });
     const updatedData: TotpUserData = {
       ...data,
       secret: encryptedSecret,

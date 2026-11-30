@@ -728,7 +728,7 @@ export default function VisitorAnalyticsPage() {
                   <div className="relative w-full sm:w-56">
                     <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
                     <Input
-                      placeholder="Search IP, city, GPS, referrer..."
+                      placeholder="Search IP, city, or referrer"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       className="h-8 pl-8 text-xs bg-muted/30"

@@ -119,7 +119,7 @@ export default function StorageCleanerPage() {
         setSelectedOrphanKeys(new Set());
         setSelectedUploadIds(new Set());
         setSelectedBrokenPhotoIds(new Set());
-        toast.success("Storage scan completed successfully!");
+        toast.success("Storage scan complete");
       })
       .catch((err) => {
         console.error("Storage scan failed:", err);
@@ -552,7 +552,7 @@ export default function StorageCleanerPage() {
                   <div className="relative w-full sm:w-64">
                     <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
                     <Input
-                      placeholder="Search orphan keys..."
+                      placeholder="Search unused keys"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       className="pl-8 h-8 text-xs bg-background"

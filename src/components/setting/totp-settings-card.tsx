@@ -90,7 +90,7 @@ export function TotpSettingsCard() {
       code: verificationCode.trim(),
     })
       .then(() => {
-        toast.success("Google Authenticator (2FA) successfully enabled!")
+        toast.success("Two-factor authentication enabled")
         setDialogOpen(false)
         fetchStatus()
       })
@@ -130,13 +130,13 @@ export function TotpSettingsCard() {
 
     disableTotp(payload)
       .then(() => {
-        toast.success("Google Authenticator (2FA) successfully disabled.")
+        toast.success("Two-factor authentication disabled")
         setDisableDialogOpen(false)
         fetchStatus()
       })
       .catch((err) => {
         if (!err?.__toastShown) {
-          toast.error(humanizeError(err?.message || "Failed to disable two-factor authentication."))
+          toast.error(humanizeError(err?.message || "Could not disable two-factor authentication."))
         }
       })
       .finally(() => {
@@ -149,7 +149,7 @@ export function TotpSettingsCard() {
     if (!setupData?.secret) return
     navigator.clipboard.writeText(setupData.secret)
     setCopiedSecret(true)
-    toast.success("2FA secret key copied to clipboard!")
+    toast.success("Secret key copied")
     setTimeout(() => setCopiedSecret(false), 2000)
   }
 
@@ -247,7 +247,7 @@ export function TotpSettingsCard() {
               {/* 6-Digit OTP Verification Field */}
               <div className="w-full flex flex-col gap-2 pt-2 border-t mt-1">
                 <label className="text-xs font-semibold text-foreground text-center">
-                  Enter the 6-digit code from Google Authenticator to confirm:
+                  Enter the 6-digit code from your authenticator app:
                 </label>
                 <Input
                   type="text"
