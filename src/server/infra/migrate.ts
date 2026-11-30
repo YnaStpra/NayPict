@@ -260,6 +260,27 @@ export async function migrate(): Promise<void> {
     } catch (analyticsErr) {
       console.warn('[MIGRATE] Error ensuring visitor analytics tables:', analyticsErr);
     }
+
+    // Ensure durable append-only security_audit_log table and indexes exist in PostgreSQL.
+    try {
+      await sql`
+        CREATE TABLE IF NOT EXISTS "security_audit_log" (
+          "id" text PRIMARY KEY NOT NULL,
+          "timestamp" timestamptz DEFAULT now() NOT NULL,
+          "action" text NOT NULL,
+          "user_id" text NOT NULL,
+          "client_ip" text NOT NULL,
+          "target_id" text,
+          "severity" text NOT NULL,
+          "details" text
+        );
+      `;
+      await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_timestamp" ON "security_audit_log" ("timestamp");`;
+      await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_action" ON "security_audit_log" ("action");`;
+      await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_severity" ON "security_audit_log" ("severity");`;
+    } catch (auditErr) {
+      console.warn('[MIGRATE] Error ensuring security_audit_log table:', auditErr);
+    }
   } catch (err) {
     console.warn('[MIGRATE] Could not run migration automatically:', err);
   }

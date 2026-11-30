@@ -1,5 +1,6 @@
 import type { Context, Next } from 'hono';
 import BizError from '@/server/error/biz-error';
+import { SYSTEM_PATHS } from '@/server/security/security';
 
 // This module provides strict Cross-Site Request Forgery (CSRF) protection for state-changing API endpoints.
 
@@ -29,6 +30,7 @@ const SENSITIVE_MUTATION_PATHS = [
   '/photo/recycle',
   '/photo/restore',
   '/photo/batchEdit',
+  '/photo/rotate',
   '/photo/setAllowDownload',
   '/photo/setVisibility',
   '/photo/addVideo',
@@ -76,6 +78,10 @@ const SENSITIVE_MUTATION_PATHS = [
   '/logout',
   '/setting/landing-priority',
 ];
+
+const ALL_SENSITIVE_MUTATION_PATHS = Array.from(
+  new Set([...SENSITIVE_MUTATION_PATHS, ...SYSTEM_PATHS])
+);
 
 // Extract hostname without port from a URL string or host header.
 function getHostname(urlOrHost: string): string {
@@ -169,10 +175,10 @@ export async function csrfProtection(c: Context, next: Next) {
   const host = c.req.header('host') || c.req.header('x-forwarded-host') || '';
   const forwardedHost = c.req.header('x-forwarded-host') || '';
 
-  // Determine whether this request is targeting a high-risk sensitive mutation
+  // Determine whether this request is targeting a high-risk sensitive mutation (including all SYSTEM_PATHS admin routes)
   const isSensitive =
-    SENSITIVE_MUTATION_PATHS.some((p) => path === p || path.startsWith(`${p}/`)) ||
-    (/^\/photos\/[^/]+\/comments(\/.*)?$/.test(path) && method === 'POST');
+    ALL_SENSITIVE_MUTATION_PATHS.some((p) => path === p || path.startsWith(`${p}/`)) ||
+    (/^\/photos\/[^/]+\/(comments|rotate)(\/.*)?$/.test(path) && method === 'POST');
 
   // 1. If Origin header is provided (sent automatically on cross-origin and fetch requests)
   if (origin) {

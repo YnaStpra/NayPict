@@ -83,7 +83,8 @@ const nextConfig: NextConfig = {
       { key: 'Alt-Svc', value: 'h3=":443"; ma=86400, h3-29=":443"; ma=86400' },
       // Reporting API configuration for modern CSP violation reporting
       { key: 'Reporting-Endpoints', value: 'csp-endpoint="/api/csp-report"' },
-      // Content Security Policy (CSP) mitigating XSS and data injection with active violation telemetry
+      // Content Security Policy (CSP) mitigating XSS and data injection with active violation telemetry.
+      // App inline theme/worklet scripts are externalized under /public/scripts/* and right-click CSS uses html[data-*].
       {
         key: 'Content-Security-Policy',
         value: [

@@ -1,6 +1,9 @@
+import { and, desc, eq, ilike } from 'drizzle-orm';
 import { cache } from '@/server/infra/cache';
+import { orm, readOrm } from '@/server/infra/db';
+import { securityAuditTab } from '@/server/entity/security-audit';
 
-// This module provides structured security audit logging and in-app forensic trail retention for sensitive administrative operations.
+// This module provides structured security audit logging with durable PostgreSQL append-only persistence and in-memory fallback.
 
 export interface SecurityAuditEntry {
   action: string;
@@ -78,6 +81,15 @@ export function redactSensitiveDetails(obj: unknown, depth = 0): unknown {
   return redacted;
 }
 
+function isDbAuditPersistenceEnabled(): boolean {
+  return Boolean(
+    process.env.DATABASE_URL &&
+    process.env.NODE_ENV !== 'test' &&
+    !process.argv.includes('--test') &&
+    !process.execArgv.includes('--test')
+  );
+}
+
 // Format, emit, and store a high-priority structured security audit log entry.
 export function logSecurityAudit(entry: SecurityAuditEntry): void {
   try {
@@ -103,13 +115,30 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
       memoryAuditLogs.length = MAX_AUDIT_LOGS;
     }
 
-    // 2. Persist to cache layer asynchronously with multi-container merge
+    // 2. Append durably to PostgreSQL security_audit_log (append-only, no JSON overwrite races)
+    if (isDbAuditPersistenceEnabled()) {
+      void orm
+        .insert(securityAuditTab)
+        .values({
+          id: record.id,
+          timestamp: record.timestamp,
+          action: record.action,
+          userId: record.userId,
+          clientIp: record.clientIp,
+          targetId: record.targetId ?? null,
+          severity: record.severity,
+          details: cleanDetails ? JSON.stringify(cleanDetails) : null,
+        })
+        .onConflictDoNothing()
+        .catch(() => {});
+    }
+
+    // 3. Persist to cache layer asynchronously as secondary warm mirror
     (async () => {
       try {
         const cached = await cache.get<SecurityAuditRecord[]>(AUDIT_CACHE_KEY);
         const existingList = Array.isArray(cached) ? cached : [];
         const mergedMap = new Map<string, SecurityAuditRecord>();
-        // Current in-memory logs take precedence
         for (const item of memoryAuditLogs) {
           mergedMap.set(item.id, item);
         }
@@ -125,7 +154,7 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
       } catch {}
     })();
 
-    // 3. Emit structured stdout log
+    // 4. Emit structured stdout log
     console.info(`[SECURITY_AUDIT] ${JSON.stringify(record)}`);
   } catch (err) {
     console.warn('[SECURITY_AUDIT] Failed to emit audit log:', err);
@@ -138,25 +167,73 @@ export async function getRecentAuditLogs(options?: {
   action?: string;
   severity?: string;
 }): Promise<SecurityAuditRecord[]> {
+  const limit = Math.max(1, Math.min(1000, Number(options?.limit) || 50));
+  const mergedMap = new Map<string, SecurityAuditRecord>();
+
+  for (const item of memoryAuditLogs) {
+    mergedMap.set(item.id, item);
+  }
+
+  // 1. Read authoritative forensic logs from PostgreSQL when configured
+  if (isDbAuditPersistenceEnabled()) {
+    try {
+      const conditions = [];
+      if (options?.action?.trim()) {
+        conditions.push(ilike(securityAuditTab.action, `%${options.action.trim().toUpperCase()}%`));
+      }
+      if (options?.severity?.trim()) {
+        conditions.push(eq(securityAuditTab.severity, options.severity.trim().toUpperCase()));
+      }
+
+      const dbRows = await readOrm
+        .select()
+        .from(securityAuditTab)
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(securityAuditTab.timestamp))
+        .limit(limit);
+
+      for (const row of dbRows) {
+        let parsedDetails: Record<string, unknown> | undefined;
+        if (row.details) {
+          try {
+            parsedDetails = JSON.parse(row.details) as Record<string, unknown>;
+          } catch {
+            parsedDetails = undefined;
+          }
+        }
+        const rec: SecurityAuditRecord = {
+          id: row.id,
+          timestamp: row.timestamp,
+          action: row.action,
+          userId: row.userId,
+          clientIp: row.clientIp,
+          targetId: row.targetId ?? undefined,
+          severity: (row.severity as SecurityAuditRecord['severity']) || 'INFO',
+          details: parsedDetails,
+        };
+        if (!mergedMap.has(rec.id)) {
+          mergedMap.set(rec.id, rec);
+        }
+      }
+    } catch {}
+  }
+
+  // 2. Fallback merge from cache layer for warm multi-container visibility
   try {
     const cached = await cache.get<SecurityAuditRecord[]>(AUDIT_CACHE_KEY);
     if (cached && Array.isArray(cached) && cached.length > 0) {
-      const mergedMap = new Map<string, SecurityAuditRecord>();
-      for (const item of memoryAuditLogs) {
-        mergedMap.set(item.id, item);
-      }
       for (const item of cached) {
         if (!mergedMap.has(item.id)) {
           mergedMap.set(item.id, item);
         }
       }
-      memoryAuditLogs = Array.from(mergedMap.values())
-        .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
-        .slice(0, MAX_AUDIT_LOGS);
     }
   } catch {}
 
-  let filtered = memoryAuditLogs;
+  let filtered = Array.from(mergedMap.values()).sort(
+    (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
+  );
+
   if (options?.action) {
     const act = options.action.trim().toUpperCase();
     filtered = filtered.filter((l) => l.action.toUpperCase().includes(act));
@@ -166,7 +243,6 @@ export async function getRecentAuditLogs(options?: {
     filtered = filtered.filter((l) => l.severity === sev);
   }
 
-  const limit = Math.max(1, Math.min(100, Number(options?.limit) || 50));
   return filtered.slice(0, limit);
 }
 

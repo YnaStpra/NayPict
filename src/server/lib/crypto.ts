@@ -129,20 +129,61 @@ export async function verifyPassword(
   return result.valid;
 }
 
-// Encrypt plain text using AES-256-GCM with a derived 256-bit key.
-export async function encryptData(plainText: string, secretKey: string): Promise<string> {
+// Derive domain-separated 256-bit AES-GCM key using HKDF-SHA256 (for enc:v2 payloads).
+async function deriveScopedAesKey(
+  secretKey: string,
+  scope: string,
+  usage: 'encrypt' | 'decrypt'
+): Promise<CryptoKey> {
   const enc = new TextEncoder();
-  const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(secretKey));
-  const cryptoKey = await crypto.subtle.importKey(
+  const baseKey = await crypto.subtle.importKey(
     'raw',
-    keyDigest,
-    { name: 'AES-GCM' },
+    enc.encode(secretKey),
+    'HKDF',
     false,
-    ['encrypt']
+    ['deriveKey']
   );
 
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: enc.encode('naypict:hkdf:salt:v2'),
+      info: enc.encode(`naypict:domain:${scope}`),
+    },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage]
+  );
+}
+
+// Encrypt plain text using AES-256-GCM (uses HKDF domain-separated enc:v2 when scope is provided).
+export async function encryptData(
+  plainText: string,
+  secretKey: string,
+  options?: { scope?: string }
+): Promise<string> {
+  const enc = new TextEncoder();
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
+
+  let cryptoKey: CryptoKey;
+  let versionPrefix = 'enc:v1';
+
+  if (options?.scope) {
+    cryptoKey = await deriveScopedAesKey(secretKey, options.scope, 'encrypt');
+    versionPrefix = 'enc:v2';
+  } else {
+    const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(secretKey));
+    cryptoKey = await crypto.subtle.importKey(
+      'raw',
+      keyDigest,
+      { name: 'AES-GCM' },
+      false,
+      ['encrypt']
+    );
+  }
 
   const cipherBuffer = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
@@ -153,20 +194,21 @@ export async function encryptData(plainText: string, secretKey: string): Promise
   const ivHex = hashToHex(iv.buffer);
   const cipherHex = hashToHex(cipherBuffer);
 
-  return `enc:v1:${ivHex}:${cipherHex}`;
+  return `${versionPrefix}:${ivHex}:${cipherHex}`;
 }
 
-// Decrypt AES-256-GCM encrypted payload, or return as-is if unencrypted legacy format.
-// Supports fail-closed mode via options.failClosed (throws if an enc:v1: payload is corrupted, tampered with, or uses an invalid key).
+// Decrypt AES-256-GCM encrypted payload (supports enc:v2 scoped HKDF and legacy enc:v1), or return unencrypted legacy text.
+// Supports fail-closed mode via options.failClosed (throws if an encrypted payload is corrupted, tampered with, or uses an invalid key).
 export async function decryptData(
   cipherText: string,
   secretKey: string,
-  options?: { failClosed?: boolean }
+  options?: { failClosed?: boolean; scope?: string }
 ): Promise<string> {
-  if (!cipherText || !cipherText.startsWith('enc:v1:')) {
+  if (!cipherText || (!cipherText.startsWith('enc:v1:') && !cipherText.startsWith('enc:v2:'))) {
     return cipherText;
   }
 
+  const isV2 = cipherText.startsWith('enc:v2:');
   const parts = cipherText.split(':');
   if (parts.length !== 4) {
     if (options?.failClosed) {
@@ -183,14 +225,23 @@ export async function decryptData(
 
   try {
     const enc = new TextEncoder();
-    const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(secretKey));
-    const cryptoKey = await crypto.subtle.importKey(
-      'raw',
-      keyDigest,
-      { name: 'AES-GCM' },
-      false,
-      ['decrypt']
-    );
+    let cryptoKey: CryptoKey;
+
+    if (isV2) {
+      if (!options?.scope) {
+        throw new Error('Domain scope required to decrypt enc:v2 payload');
+      }
+      cryptoKey = await deriveScopedAesKey(secretKey, options.scope, 'decrypt');
+    } else {
+      const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(secretKey));
+      cryptoKey = await crypto.subtle.importKey(
+        'raw',
+        keyDigest,
+        { name: 'AES-GCM' },
+        false,
+        ['decrypt']
+      );
+    }
 
     const decryptedBuffer = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv },

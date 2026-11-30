@@ -7,6 +7,7 @@ import { fileTab } from '@/server/entity/file';
 import { photoTab } from '@/server/entity/photo';
 import { photoReactionTab } from '@/server/entity/reaction';
 import { photoViewTab } from '@/server/entity/insights';
+import { securityAuditTab } from '@/server/entity/security-audit';
 import { visitorSessionTab, visitorActivityTab } from '@/server/entity/analytics';
 import { settingTab } from '@/server/entity/setting';
 import { storageTab } from '@/server/entity/storage';
@@ -24,6 +25,7 @@ const schema = {
   photoTab,
   photoReactionTab,
   photoViewTab,
+  securityAuditTab,
   settingTab,
   storageTab,
   userTab,

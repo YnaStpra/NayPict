@@ -120,31 +120,15 @@ export function RightClickGuard({ enabled }: RightClickGuardProps) {
 
     document.addEventListener("contextmenu", handleContextMenu, { capture: true })
     document.addEventListener("dragstart", handleDragStart, { capture: true })
+    document.documentElement.dataset.rightClickGuard = "true"
 
     return () => {
       document.removeEventListener("contextmenu", handleContextMenu, { capture: true })
       document.removeEventListener("dragstart", handleDragStart, { capture: true })
+      delete document.documentElement.dataset.rightClickGuard
     }
   }, [effectiveEnabled, isAdmin])
 
-  // Inject global CSS rule for non-admin visitors to prevent drag ghosting and mobile long-press callout
-  if (!effectiveEnabled || isAdmin) {
-    return null
-  }
-
-  return (
-    <style
-      dangerouslySetInnerHTML={{
-        __html: `
-        img, video {
-          -webkit-user-drag: none !important;
-          user-select: none !important;
-        }
-        .photo-viewer img, .photo-viewer video, [data-photo-item] img {
-          -webkit-touch-callout: none !important;
-        }
-      `,
-      }}
-    />
-  )
+  // Global CSS rules in globals.css handle drag & touch callout suppression when data-right-click-guard="true".
+  return null
 }

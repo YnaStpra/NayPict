@@ -47,6 +47,15 @@ jobs:
         run: pnpm test:security
         env:
           JWT_SECRET: supersecretfornaypicttests1234567890
+          TOTP_ENCRYPTION_KEY: totp-domain-test-key-32-chars-minimum
+          STORAGE_ENCRYPTION_KEY: storage-domain-test-key-32-chars-min
+
+      - name: Verify Zero Legacy DangerouslySetInnerHTML Style/JS Leaks
+        run: |
+          if grep -rn 'paintWorklet.addModule\|-webkit-user-drag' src/app/layout.tsx src/components/guard/right-click-guard.tsx; then
+            echo "Unexpected inline script or style injection detected"
+            exit 1
+          fi
 
       - name: TypeScript Type Check
         run: npx tsc --noEmit
