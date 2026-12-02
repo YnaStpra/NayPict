@@ -203,9 +203,11 @@ describe('Round 31 Defense-in-Depth Hardening Suite', () => {
 
     it('protects /admin routes with server-side AdminLayout guard and non-cacheable proxy headers', () => {
       const adminLayoutSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/admin/layout.tsx'), 'utf8');
+      const adminAuthSrc = fs.readFileSync(path.join(process.cwd(), 'src/lib/admin-auth.ts'), 'utf8');
       assert.ok(adminLayoutSrc.includes("export const dynamic = 'force-dynamic'"));
-      assert.ok(adminLayoutSrc.includes('UserTypeEnum.ADMIN'));
-      assert.ok(adminLayoutSrc.includes('getLoginInfo'));
+      assert.ok(adminLayoutSrc.includes('requireAdminLayoutSession'));
+      assert.ok(adminAuthSrc.includes('UserTypeEnum.ADMIN'));
+      assert.ok(adminAuthSrc.includes('getLoginInfo'));
 
       const proxySrc = fs.readFileSync(path.join(process.cwd(), 'src/proxy.ts'), 'utf8');
       assert.ok(proxySrc.includes("'no-store, private, max-age=0'"));

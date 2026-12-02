@@ -6,6 +6,7 @@ import { albumPhotoTab } from '@/server/entity/album-photo';
 import { albumTab } from '@/server/entity/album';
 import { userTab } from '@/server/entity/user';
 import { UserTypeEnum } from '@/server/enums/user-enum';
+import { resolveIsAdminUser } from '@/server/lib/admin-role';
 import { orm, readOrm } from '@/server/infra/db';
 import BizError from '@/server/error/biz-error';
 import { storage } from '@/server/storage/storage';
@@ -324,21 +325,28 @@ async function readStorageBodyToBuffer(body: unknown): Promise<Buffer> {
 
 const photoService = {
 
-  // Query photos by page (publicly for guests or user-specific for logged-in admin).
+  // Query photos by page (publicly for guests or admin-scoped for logged-in administrators).
   async list(params: PhotoListBo, userId?: string): Promise<PageVo<PhotoVo>> {
-    // Fast-path edge cache check for unauthenticated public catalog queries
-    const cacheKey = !userId ? JSON.stringify(params) : null;
+    const isAdmin = await resolveIsAdminUser(userId);
+    const status = params.status ?? PhotoStatusEnum.NORMAL;
+
+    // Security: Strictly block unauthenticated guests and non-admin accounts from reading Trash/deleted photos
+    if (!isAdmin && status !== PhotoStatusEnum.NORMAL) {
+      return { list: [], total: 0 };
+    }
+
+    // Fast-path edge cache check for unauthenticated / non-admin public catalog queries
+    const cacheKey = !isAdmin ? JSON.stringify(params) : null;
     if (cacheKey) {
       const cached = getFastPathCache(cacheKey);
       if (cached) return cached;
     }
 
-    // Security: allowAllVisibility is strictly restricted to authenticated users. Guests cannot override visibility filters.
-    const effectiveAllowAllVisibility = Boolean(userId && params.allowAllVisibility);
-    // Allow up to 10,000 for authenticated admin or allowAllVisibility requests; clamp public unauthenticated requests to 100
-    const maxSize = (userId || effectiveAllowAllVisibility) ? 10000 : 100;
+    // Security: allowAllVisibility is strictly restricted to active administrators.
+    const effectiveAllowAllVisibility = Boolean(isAdmin && params.allowAllVisibility);
+    // Allow up to 10,000 for authenticated admin requests; clamp public/non-admin requests to 100
+    const maxSize = isAdmin ? 10000 : 100;
     const size = Math.min(Math.max(1, params.size || PHOTO_LIST_PAGE_SIZE), maxSize);
-    const status = params.status ?? PhotoStatusEnum.NORMAL;
 
     // Determine target sort column
     let orderColumn: any = photoTab.takenTime;
@@ -450,18 +458,19 @@ const photoService = {
     }
 
     // Scoped visibility filtering (Both, Gallery Only, Album Only, Archived):
-    // Security: Unauthenticated guests cannot query ARCHIVED photos or bypass public visibility scoping.
+    // Security: Guests and non-admin accounts cannot query ARCHIVED photos, orphan ALBUM_ONLY photos, or bypass visibility via photoIds.
     const requestedVisibility = params.visibility !== undefined && params.visibility !== null ? params.visibility : null;
-    const isGuest = !userId;
 
     if (requestedVisibility !== null) {
-      if (isGuest && requestedVisibility === PhotoVisibilityEnum.ARCHIVED) {
-        // Guests cannot view archived photos
-        baseWhereList.push(sql`1 = 0`);
-      } else {
-        baseWhereList.push(eq(photoTab.visibility, requestedVisibility));
+      const isForbiddenVisibility =
+        !isAdmin &&
+        (requestedVisibility === PhotoVisibilityEnum.ARCHIVED ||
+          (requestedVisibility === PhotoVisibilityEnum.ALBUM_ONLY && !params.albumId));
+      if (isForbiddenVisibility) {
+        return { list: [], total: 0 };
       }
-    } else if (!effectiveAllowAllVisibility && status === PhotoStatusEnum.NORMAL && (!params.photoIds || params.photoIds.length === 0)) {
+      baseWhereList.push(eq(photoTab.visibility, requestedVisibility));
+    } else if (status === PhotoStatusEnum.NORMAL && (!isAdmin || (!effectiveAllowAllVisibility && (!params.photoIds || params.photoIds.length === 0)))) {
       if (params.albumId) {
         baseWhereList.push(
           or(
@@ -483,8 +492,8 @@ const photoService = {
     const archivedIds = status === PhotoStatusEnum.NORMAL || params.albumId ? await getArchivedAlbumIds() : [];
     const isCurrentAlbumArchived = Boolean(params.albumId && archivedIds.includes(params.albumId));
 
-    // Security: Unauthenticated guests are strictly forbidden from viewing photos in archived albums
-    if (isCurrentAlbumArchived && !userId) {
+    // Security: Unauthenticated guests and non-admin accounts are forbidden from viewing photos in archived albums
+    if (isCurrentAlbumArchived && !isAdmin) {
       throw new BizError('auth.forbidden', 403);
     }
 
@@ -685,7 +694,13 @@ const photoService = {
 
   // Return all photo IDs in random order for client-side random pagination.
   async randomIdList(params: PhotoRandomIdListBo, userId?: string): Promise<string[]> {
+    const isAdmin = await resolveIsAdminUser(userId);
     const status = params.status ?? PhotoStatusEnum.NORMAL;
+
+    // Security: Block unauthenticated guests and non-admins from querying deleted/Trash photo IDs
+    if (!isAdmin && status !== PhotoStatusEnum.NORMAL) {
+      return [];
+    }
 
     const whereList = [
       eq(photoTab.status, status)
@@ -700,10 +715,13 @@ const photoService = {
     }
 
     const requestedVisibility = params.visibility !== undefined && params.visibility !== null ? params.visibility : null;
-    const isGuest = !userId;
 
     if (requestedVisibility !== null) {
-      if (isGuest && requestedVisibility === PhotoVisibilityEnum.ARCHIVED) {
+      if (
+        !isAdmin &&
+        (requestedVisibility === PhotoVisibilityEnum.ARCHIVED ||
+          (requestedVisibility === PhotoVisibilityEnum.ALBUM_ONLY && !params.albumId))
+      ) {
         return [];
       }
       whereList.push(eq(photoTab.visibility, requestedVisibility));
@@ -729,8 +747,8 @@ const photoService = {
     const archivedIds = status === PhotoStatusEnum.NORMAL || params.albumId ? await getArchivedAlbumIds() : [];
     const isCurrentAlbumArchived = Boolean(params.albumId && archivedIds.includes(params.albumId));
 
-    // Security: Unauthenticated guests cannot request random IDs for archived albums
-    if (isCurrentAlbumArchived && !userId) {
+    // Security: Unauthenticated guests and non-admins cannot request random IDs for archived albums
+    if (isCurrentAlbumArchived && !isAdmin) {
       return [];
     }
 
@@ -751,7 +769,7 @@ const photoService = {
     }
 
     // In-memory Fisher-Yates shuffle replaces database ORDER BY RANDOM(), eliminating heavy table scans and sort overhead in PostgreSQL
-    const cacheKey = JSON.stringify({ ...params, userId: userId || null });
+    const cacheKey = JSON.stringify({ ...params, isAdmin });
     const cached = randomIdBaseCache.get(cacheKey);
     if (cached && Date.now() < cached.expires) {
       return [...cached.pinnedIds, ...shuffleArray(cached.unpinnedIds)];
@@ -1791,7 +1809,7 @@ const photoService = {
       throw new BizError('storage.disabled');
     }
 
-    // Security: Verify video object exists in storage to prevent phantom entries
+    // Security: Verify video object exists in storage and validate binary container magic bytes
     try {
       const headCheck = await storage.head(key, videoStorage.storageId);
       if (!headCheck.exists) {
@@ -1799,6 +1817,15 @@ const photoService = {
       }
       if (headCheck.size && headCheck.size > 2 * 1024 * 1024 * 1024) {
         throw new BizError('photo.fileTooLarge');
+      }
+      const headMime = headCheck.contentType?.split(';')[0]?.trim().toLowerCase();
+      if (headMime && headMime !== 'application/octet-stream' && !ALLOWED_VIDEO_MIMES.has(headMime)) {
+        throw new BizError('photo.invalidFileType', 400);
+      }
+      const headerObj = await storage.get(key, videoStorage.storageId, 'bytes=0-63');
+      const headerBuf = (await readStorageBodyToBuffer(headerObj.body)).subarray(0, 64);
+      if (!verifyUploadedHeaderMagicBytes(headerBuf, finalType)) {
+        throw new BizError('photo.invalidFileType', 400);
       }
     } catch (headErr) {
       if (headErr instanceof BizError) throw headErr;
@@ -3615,7 +3642,8 @@ const photoService = {
 
   // Query all geotagged photos with valid GPS coordinates for the interactive photo map explorer.
   async getMapPhotos(userId?: string): Promise<PhotoVo[]> {
-    if (!userId && settingService.isPublicGpsHidden()) {
+    const isAdmin = await resolveIsAdminUser(userId);
+    if (!isAdmin && settingService.isPublicGpsHidden()) {
       return [];
     }
 
@@ -3625,7 +3653,7 @@ const photoService = {
       isNotNull(exifTab.longitude),
       sql`${exifTab.latitude} BETWEEN -90 AND 90`,
       sql`${exifTab.longitude} BETWEEN -180 AND 180`,
-      ...(userId
+      ...(isAdmin
         ? []
         : [
           or(

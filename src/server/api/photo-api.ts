@@ -586,6 +586,17 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
       });
     }
 
+    const caller = await userService.getById(userId).catch(() => null);
+    if (caller?.type !== UserTypeEnum.ADMIN) {
+      return c.json({
+        code: 403,
+        error: "FORBIDDEN",
+        message: "Media download is restricted to administrators only."
+      }, 403, {
+        'Cache-Control': 'no-store, private'
+      });
+    }
+
     const photo = await photoService.getById(photoId, userId);
 
     if (!photo) {

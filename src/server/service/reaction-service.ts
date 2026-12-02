@@ -62,23 +62,21 @@ const reactionService = {
         };
       }
 
-      // Reject reactions view on ALBUM_ONLY photos that belong to an archived album
+      // Reject reactions view on ALBUM_ONLY photos unless belonging to at least one active non-archived album
       if (photo.visibility === PhotoVisibilityEnum.ALBUM_ONLY) {
-        const archivedIds = await getArchivedAlbumIds();
-        if (archivedIds.length > 0) {
-          const [archivedAlbumRel] = await dbClient
-            .select({ id: albumPhotoTab.id })
-            .from(albumPhotoTab)
-            .where(and(eq(albumPhotoTab.photoId, cleanPhotoId), inArray(albumPhotoTab.albumId, archivedIds)))
-            .limit(1);
+        const [activeAlbumRel] = await dbClient
+          .select({ id: albumPhotoTab.id })
+          .from(albumPhotoTab)
+          .innerJoin(albumTab, eq(albumTab.albumId, albumPhotoTab.albumId))
+          .where(and(eq(albumPhotoTab.photoId, cleanPhotoId), eq(albumTab.isArchived, 0)))
+          .limit(1);
 
-          if (archivedAlbumRel) {
-            return {
-              photoId: cleanPhotoId,
-              totals: { love: 0, fire: 0, camera: 0, place: 0, clap: 0 },
-              userReactions: { love: false, fire: false, camera: false, place: false, clap: 0 },
-            };
-          }
+        if (!activeAlbumRel) {
+          return {
+            photoId: cleanPhotoId,
+            totals: { love: 0, fire: 0, camera: 0, place: 0, clap: 0 },
+            userReactions: { love: false, fire: false, camera: false, place: false, clap: 0 },
+          };
         }
       }
 

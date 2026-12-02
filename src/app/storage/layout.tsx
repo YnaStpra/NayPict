@@ -1,7 +1,8 @@
-import { cookies } from "next/headers"
 import { StorageProvider } from "@/app/storage/provider"
-import { getLoginInfo } from "@/lib/cookie"
+import { requireAdminLayoutSession } from "@/lib/admin-auth"
 import { storageService } from "@/server/service/storage-service"
+
+export const dynamic = 'force-dynamic'
 
 interface StorageLayoutProps {
   children: React.ReactNode
@@ -9,12 +10,7 @@ interface StorageLayoutProps {
 
 // Server query storage configuration list, and provided to /storage Page initialization form.
 export default async function StorageLayout({ children }: StorageLayoutProps) {
-  const cookieStore = await cookies()
-  const { userId } = await getLoginInfo(cookieStore.toString())
-
-  if (!userId) {
-    return null
-  }
+  await requireAdminLayoutSession()
 
   const data = await storageService.list()
 
