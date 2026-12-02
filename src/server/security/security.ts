@@ -70,7 +70,10 @@ const SYSTEM_PATHS = [
   '/analytics/sessions',
   '/analytics/reset',
   '/backup',
-  '/totp'
+  '/totp',
+  '/webauthn/credentials',
+  '/webauthn/register',
+  '/webauthn/credential',
 ];
 
 const PUBLIC_API_PATHS = [
@@ -98,6 +101,7 @@ const PUBLIC_API_PATHS = [
   '/csp-report',
   '/sync',
   '/setting/public',
+  '/webauthn/login',
   '/analytics/session/init',
   '/analytics/session/ping',
   '/analytics/session/location',

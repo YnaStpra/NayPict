@@ -34,7 +34,8 @@ import sharp from 'sharp';
 import { SHARP_SECURITY_OPTIONS } from '@/server/lib/photo-process';
 import { buildContentDisposition } from '@/server/lib/file';
 import { sudoService } from '@/server/service/sudo-service';
-import { buildSignedDownloadUrl, verifySignedDownloadToken } from '@/server/lib/download-token';
+import { storageService } from '@/server/service/storage-service';
+import { buildSignedDownloadUrl, isAllowedStorageRedirectUrl, verifySignedDownloadToken } from '@/server/lib/download-token';
 import { stripGpsFromImageBuffer } from '@/server/lib/exif-privacy';
 import { userService } from '@/server/service/user-service';
 import { UserTypeEnum } from '@/server/enums/user-enum';
@@ -438,7 +439,16 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
       const token = c.req.query('token');
       const exp = c.req.query('exp');
-      const tokenValid = verifySignedDownloadToken(photo.key || photoId, token, exp);
+      const [originalFile] = await readOrm
+        .select({ key: fileTab.key })
+        .from(fileTab)
+        .where(and(eq(fileTab.photoId, photoId), eq(fileTab.type, FileTypeEnum.ORIGINAL)))
+        .limit(1);
+
+      const tokenCandidates = [originalFile?.key, photo.key, photoId].filter(
+        (candidate): candidate is string => Boolean(candidate)
+      );
+      const tokenValid = tokenCandidates.some((candidate) => verifySignedDownloadToken(candidate, token, exp));
       if (!tokenValid) {
         return c.json({
           code: 403,
@@ -484,9 +494,14 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
     if (photo.key) {
       const target = photo.key.trim();
-      const isSafeLocalPath = target.startsWith('/') && !target.startsWith('//') && !target.includes('\\');
-      const isSafeRemoteUrl = target.startsWith('https://');
-      if (!isSafeLocalPath && !isSafeRemoteUrl) {
+      const storages = await storageService.getStorageList().catch(() => []);
+      const allowedDomains = [
+        ...storages.flatMap((s) => [s.domain, s.endpoint]),
+        process.env.NEXT_PUBLIC_MEDIA_GATEWAY_URL,
+        process.env.R2_MEDIA_GATEWAY_URL,
+      ].filter((val): val is string => Boolean(val));
+
+      if (!isAllowedStorageRedirectUrl(target, allowedDomains)) {
         return c.text('Invalid media redirect target', 400);
       }
       return c.redirect(target);

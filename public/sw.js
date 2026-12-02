@@ -1,9 +1,40 @@
 // NayPict Progressive Web App (PWA) Service Worker with intelligent offline caching.
 // Provides Google Photos / iCloud-style 0ms media caching, background revalidation, and offline resilience.
 
-const CACHE_NAME = 'naypict-static-v5';
-const MEDIA_CACHE_NAME = 'naypict-media-v4';
-const API_CACHE_NAME = 'naypict-api-v2';
+const CACHE_NAME = 'naypict-static-v6';
+const MEDIA_CACHE_NAME = 'naypict-media-v5';
+const API_CACHE_NAME = 'naypict-api-v3';
+
+const SENSITIVE_API_PREFIXES = [
+  '/api/admin',
+  '/api/auth',
+  '/api/session',
+  '/api/setting',
+  '/api/storage',
+  '/api/user',
+  '/api/security',
+  '/api/analytics',
+  '/api/backup',
+  '/api/photo/download',
+  '/api/photo/duplicates',
+  '/api/totp',
+  '/api/webauthn',
+  '/api/insights/visitor',
+];
+
+const SENSITIVE_PAGE_PREFIXES = [
+  '/admin',
+  '/settings',
+  '/storage',
+  '/trash',
+  '/archive',
+  '/comments',
+  '/duplicates',
+  '/insights',
+  '/login',
+];
+
+const CACHEABLE_MEDIA_HOSTS = ['workers.dev', 'r2.dev'];
 
 const PRECACHE_ASSETS = [
   '/',
@@ -82,11 +113,35 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+function isRecognizedMediaCdnUrl(parsedUrl) {
+  if (!parsedUrl) return false;
+  return CACHEABLE_MEDIA_HOSTS.some(
+    (suffix) => parsedUrl.hostname === suffix || parsedUrl.hostname.endsWith(`.${suffix}`)
+  );
+}
+
 // Helper to determine if an image response is safely cacheable
-function isCacheableMedia(res) {
+function isCacheableMedia(res, requestUrl) {
   if (!res) return false;
   if (res.status !== 200 && res.type !== 'opaque') return false;
-  if (res.type === 'opaque') return true;
+
+  if (res.type === 'opaque') {
+    try {
+      const parsed = new URL(requestUrl || res.url || '', self.location.origin);
+      const isDownloadQuery = parsed.searchParams.has('download') || parsed.pathname.includes('/photo/download');
+      if (isDownloadQuery) return false;
+      return (
+        isRecognizedMediaCdnUrl(parsed) &&
+        (parsed.pathname.includes('/thumbnails/') ||
+          parsed.pathname.includes('/previews/') ||
+          parsed.pathname.includes('thumbnails%2F') ||
+          parsed.pathname.includes('previews%2F'))
+      );
+    } catch {
+      return false;
+    }
+  }
+
   const cc = (res.headers.get('cache-control') || '').toLowerCase();
   return !cc.includes('private') && !cc.includes('no-store');
 }
@@ -162,11 +217,16 @@ self.addEventListener('fetch', (event) => {
 
   // Never cache sensitive admin APIs, SSE streams, or auth endpoints
   if (
-    url.pathname.startsWith('/api/admin') ||
-    url.pathname.startsWith('/api/auth') ||
-    url.pathname.startsWith('/api/session') ||
-    url.pathname.startsWith('/api/insights/visitor') ||
+    SENSITIVE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) ||
     url.pathname.includes('/sse')
+  ) {
+    return;
+  }
+
+  // Never intercept authenticated/admin HTML pages in navigation offline shell cache
+  if (
+    request.mode === 'navigate' &&
+    SENSITIVE_PAGE_PREFIXES.some((prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`))
   ) {
     return;
   }
@@ -224,12 +284,12 @@ self.addEventListener('fetch', (event) => {
           // Fetch fresh version in background with exponential retry for mutable/dynamic images if online
           fetchWithExponentialRetry(request, 2, [1000, 2000])
             .then((networkResponse) => {
-              if (isCacheableMedia(networkResponse)) {
+              if (isCacheableMedia(networkResponse, request.url)) {
                 const responseToCache = networkResponse.clone();
                 cache.put(request, responseToCache).then(() => {
                   scheduleTrimMediaCache(MEDIA_CACHE_NAME, MAX_MEDIA_CACHE_ITEMS);
                 });
-              } else if (networkResponse && networkResponse.status === 200) {
+              } else if (networkResponse && [200, 401, 403, 404].includes(networkResponse.status)) {
                 cache.delete(request);
               }
             })
@@ -240,7 +300,7 @@ self.addEventListener('fetch', (event) => {
         // Cache miss: fetch from network with exponential backoff (1s, 2s, 4s) and store in CacheStorage
         return fetchWithExponentialRetry(request, 3, [1000, 2000, 4000])
           .then((networkResponse) => {
-            if (isCacheableMedia(networkResponse)) {
+            if (isCacheableMedia(networkResponse, request.url)) {
               const responseToCache = networkResponse.clone();
               cache.put(request, responseToCache).then(() => {
                 scheduleTrimMediaCache(MEDIA_CACHE_NAME, MAX_MEDIA_CACHE_ITEMS);
@@ -380,16 +440,28 @@ const OFFLINE_HTML = `<!DOCTYPE html>
     return;
   }
 
-  // 4. Static Assets (CSS, JS, Fonts): Stale-While-Revalidate with retry
+  // Never cache uncategorized /api/* responses inside the static asset cache
+  if (url.pathname.startsWith('/api/')) {
+    return;
+  }
+
+  // 4. Static Assets (CSS, JS, Fonts): Stale-While-Revalidate with retry (same-origin only)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetchWithExponentialRetry(request, 2, [1000, 2000])
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
-            const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseToCache);
-            });
+            const cc = (networkResponse.headers.get('cache-control') || '').toLowerCase();
+            if (!cc.includes('private') && !cc.includes('no-store')) {
+              const responseToCache = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(request, responseToCache);
+              });
+            }
           }
           return networkResponse;
         })
@@ -410,14 +482,24 @@ self.addEventListener('message', (event) => {
 
   // Speculative prefetching of next photos triggered by UI during idle time
   if (event.data.type === 'PREFETCH_MEDIA' && Array.isArray(event.data.urls)) {
-    const urls = event.data.urls;
+    const urls = event.data.urls.filter((rawUrl) => {
+      try {
+        const parsed = new URL(String(rawUrl), self.location.origin);
+        return (
+          parsed.origin === self.location.origin ||
+          (parsed.protocol === 'https:' && isRecognizedMediaCdnUrl(parsed))
+        );
+      } catch {
+        return false;
+      }
+    });
     getMediaCache().then((cache) => {
       urls.forEach(async (mediaUrl) => {
         try {
           const match = await cache.match(mediaUrl);
           if (!match) {
             const res = await fetchWithExponentialRetry(mediaUrl, 2, [1000, 2000]);
-            if (isCacheableMedia(res)) {
+            if (isCacheableMedia(res, mediaUrl)) {
               await cache.put(mediaUrl, res);
             }
           }
@@ -431,6 +513,12 @@ self.addEventListener('message', (event) => {
   // Invalidate API cache when client performs mutation or sync
   if (event.data.type === 'INVALIDATE_API_CACHE') {
     caches.delete(API_CACHE_NAME).catch(() => {});
+  }
+
+  // Clear all private/session-adjacent caches upon logout or auth state change
+  if (event.data.type === 'CLEAR_PRIVATE_CACHE') {
+    caches.delete(API_CACHE_NAME).catch(() => {});
+    caches.delete(CACHE_NAME).catch(() => {});
   }
 });
 

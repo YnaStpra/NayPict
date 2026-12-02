@@ -281,6 +281,29 @@ export async function migrate(): Promise<void> {
     } catch (auditErr) {
       console.warn('[MIGRATE] Error ensuring security_audit_log table:', auditErr);
     }
+
+    // Ensure WebAuthn Passkey credentials table exists in PostgreSQL.
+    try {
+      await sql`
+        CREATE TABLE IF NOT EXISTS "webauthn_credential" (
+          "id" text PRIMARY KEY NOT NULL,
+          "user_id" text NOT NULL REFERENCES "user"("user_id") ON DELETE CASCADE,
+          "credential_id" text NOT NULL,
+          "public_key" text NOT NULL,
+          "counter" integer DEFAULT 0 NOT NULL,
+          "transports" text DEFAULT '[]' NOT NULL,
+          "device_type" text DEFAULT 'singleDevice' NOT NULL,
+          "backed_up" integer DEFAULT 0 NOT NULL,
+          "name" text DEFAULT 'Passkey' NOT NULL,
+          "created_at" timestamptz DEFAULT now() NOT NULL,
+          "last_used_at" timestamptz
+        );
+      `;
+      await sql`CREATE UNIQUE INDEX IF NOT EXISTS "webauthn_credential_id_uidx" ON "webauthn_credential" ("credential_id");`;
+      await sql`CREATE INDEX IF NOT EXISTS "webauthn_credential_user_id_idx" ON "webauthn_credential" ("user_id");`;
+    } catch (webauthnErr) {
+      console.warn('[MIGRATE] Error ensuring webauthn_credential table:', webauthnErr);
+    }
   } catch (err) {
     console.warn('[MIGRATE] Could not run migration automatically:', err);
   }

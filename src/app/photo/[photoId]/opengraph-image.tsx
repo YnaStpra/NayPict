@@ -1,10 +1,11 @@
 import { ImageResponse } from "next/og"
 import { photoService } from "@/server/service/photo-service"
+import { PhotoVisibilityEnum } from "@/server/enums/photo-enum"
 import { getPhotoDeviceParams, getPhotoShootingParams } from "@/lib/viewer-field"
 
 export const runtime = "nodejs"
-// Cache generated OpenGraph preview banner at Edge CDN for 24 hours to prevent repeated serverless GPU/CPU render burn
-export const revalidate = 86400
+// Shorten Edge OpenGraph cache window so recently restricted or archived photos expire promptly
+export const revalidate = 300
 export const alt = "Media preview"
 export const size = {
   width: 1200,
@@ -27,7 +28,7 @@ export default async function Image({ params }: Props) {
     console.error("OpenGraph image getById error:", err)
   }
 
-  if (!photo) {
+  if (!photo || photo.visibility === PhotoVisibilityEnum.ALBUM_ONLY) {
     return new ImageResponse(
       (
         <div

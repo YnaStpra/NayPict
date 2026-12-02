@@ -495,9 +495,11 @@ describe('Round 14 Security Hardening Suite', () => {
 
     it('validates fallback download redirect target in photo-api.ts against open redirects', () => {
       const photoApiSource = fs.readFileSync(path.join(process.cwd(), 'src/server/api/photo-api.ts'), 'utf-8');
-      assert.ok(photoApiSource.includes("!target.startsWith('//')"));
-      assert.ok(photoApiSource.includes("!target.includes('\\\\')"));
-      assert.ok(photoApiSource.includes("target.startsWith('https://')"));
+      const downloadTokenSource = fs.readFileSync(path.join(process.cwd(), 'src/server/lib/download-token.ts'), 'utf-8');
+      assert.ok(photoApiSource.includes('isAllowedStorageRedirectUrl'));
+      assert.ok(downloadTokenSource.includes("!trimmed.startsWith('//')"));
+      assert.ok(downloadTokenSource.includes("!trimmed.includes('\\\\')"));
+      assert.ok(downloadTokenSource.includes("parsed.protocol !== 'https:'"));
     });
   });
 });

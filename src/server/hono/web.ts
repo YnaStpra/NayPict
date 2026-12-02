@@ -6,6 +6,7 @@ import { registerUserApi } from '../api/user-api';
 import { registerLoginApi } from '../api/login-api';
 import { registerSettingApi } from '../api/setting-api';
 import { registerTotpApi } from '../api/totp-api';
+import { registerWebauthnApi } from '../api/webauthn-api';
 import { registerCommentApi } from '../api/comment-api';
 import { registerInsightsApi } from '../api/insights-api';
 import { registerLocationApi } from '../api/location-api';
@@ -35,6 +36,7 @@ export function getApp() {
   registerLoginApi(instance);
   registerSettingApi(instance);
   registerTotpApi(instance);
+  registerWebauthnApi(instance);
   registerCommentApi(instance);
   registerReactionApi(instance);
   registerInsightsApi(instance);

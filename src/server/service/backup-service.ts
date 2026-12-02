@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { count } from 'drizzle-orm';
 import BizError from '@/server/error/biz-error';
 import { orm } from '@/server/infra/db';
@@ -32,8 +33,34 @@ export interface BackupResultVo {
   sizeBytes: number;
 }
 
+const scryptAsync = promisify(crypto.scrypt);
+const gzipAsync = promisify(zlib.gzip);
+const gunzipAsync = promisify(zlib.gunzip);
+
 const DB_PATH = path.join(process.cwd(), 'data', 'naypict.sqlite');
-const MAGIC_HEADER = Buffer.from('NAYPICT_BAK_V1\0', 'utf-8'); // 15 bytes identifier
+const MAGIC_HEADER_V1 = Buffer.from('NAYPICT_BAK_V1\0', 'utf-8'); // 15 bytes legacy identifier
+const MAGIC_HEADER_V2 = Buffer.from('NAYPICT_BAK_V2\0', 'utf-8'); // 15 bytes HKDF domain-separated v2 identifier
+const BACKUP_HKDF_SALT = Buffer.from('naypict:backup-salt:v2', 'utf-8');
+const BACKUP_HKDF_INFO = Buffer.from('naypict:backup-key:v2', 'utf-8');
+
+/**
+ * Derive a 256-bit AES encryption key asynchronously without blocking the Node event loop.
+ * V2 backups derive configured secrets via HKDF domain separation so JWT_SECRET is never reused raw.
+ */
+async function deriveBackupAesKey(
+  secret: string,
+  salt: Buffer,
+  isV2: boolean,
+  hasExplicitPassword: boolean
+): Promise<Buffer> {
+  let scryptSecret: crypto.BinaryLike = secret;
+  if (isV2 && !hasExplicitPassword) {
+    scryptSecret = Buffer.from(
+      crypto.hkdfSync('sha256', Buffer.from(secret, 'utf-8'), BACKUP_HKDF_SALT, BACKUP_HKDF_INFO, 32)
+    );
+  }
+  return (await scryptAsync(scryptSecret, salt, 32)) as Buffer;
+}
 
 const backupService = {
   // Retrieve database metrics including record counts or SQLite file size.
@@ -181,22 +208,23 @@ const backupService = {
       }
     }
 
-    // 2. Compress with gzip for compact transfer
-    const compressedBuffer = zlib.gzipSync(rawPayloadBuffer, { level: 9 });
+    // 2. Compress with gzip asynchronously for compact transfer
+    const compressedBuffer = await gzipAsync(rawPayloadBuffer, { level: 9 });
 
-    // 3. Derive 256-bit encryption key using scrypt
+    // 3. Derive 256-bit encryption key using HKDF domain separation + async scrypt
     const salt = crypto.randomBytes(16);
     const iv = crypto.randomBytes(12);
-    const key = crypto.scryptSync(secret, salt, 32);
+    const hasExplicitPassword = Boolean(password && password.trim());
+    const key = await deriveBackupAesKey(secret, salt, true, hasExplicitPassword);
 
     // 4. Encrypt with AES-256-GCM
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
     const encryptedPayload = Buffer.concat([cipher.update(compressedBuffer), cipher.final()]);
     const authTag = cipher.getAuthTag(); // 16 bytes authentication tag
 
-    // 5. Package into unified binary file: Header + Salt(16) + IV(12) + AuthTag(16) + EncryptedPayload
+    // 5. Package into unified binary file: Header(V2) + Salt(16) + IV(12) + AuthTag(16) + EncryptedPayload
     const finalBuffer = Buffer.concat([
-      MAGIC_HEADER,
+      MAGIC_HEADER_V2,
       salt,
       iv,
       authTag,
@@ -216,23 +244,27 @@ const backupService = {
   // Safely decrypt and decompress a backup snapshot with decompression bomb (Zip Bomb) guard
   async readEncryptedBackup(backupBuffer: Buffer, password?: string): Promise<any> {
     const configuredSecret = process.env.BACKUP_ENCRYPTION_KEY?.trim() || process.env.JWT_SECRET?.trim();
-    const secret = password && password.trim() ? password.trim() : configuredSecret;
+    const hasExplicitPassword = Boolean(password && password.trim());
+    const secret = hasExplicitPassword ? password!.trim() : configuredSecret;
     if (!secret) {
       throw new BizError('backup.secretRequired');
     }
 
-    const minSize = MAGIC_HEADER.length + 16 + 12 + 16 + 1; // Header + Salt + IV + AuthTag + 1 byte payload
+    const headerLength = MAGIC_HEADER_V2.length;
+    const minSize = headerLength + 16 + 12 + 16 + 1; // Header + Salt + IV + AuthTag + 1 byte payload
     if (!backupBuffer || backupBuffer.length < minSize) {
       throw new BizError('backup.invalidFormat');
     }
 
-    // Verify magic header
-    const fileHeader = backupBuffer.subarray(0, MAGIC_HEADER.length);
-    if (!fileHeader.equals(MAGIC_HEADER)) {
+    // Verify magic header (supports both V2 HKDF-scoped and legacy V1 snapshots)
+    const fileHeader = backupBuffer.subarray(0, headerLength);
+    const isV2 = fileHeader.equals(MAGIC_HEADER_V2);
+    const isV1 = !isV2 && fileHeader.equals(MAGIC_HEADER_V1);
+    if (!isV2 && !isV1) {
       throw new BizError('backup.invalidHeader');
     }
 
-    let offset = MAGIC_HEADER.length;
+    let offset = headerLength;
     const salt = backupBuffer.subarray(offset, offset + 16);
     offset += 16;
     const iv = backupBuffer.subarray(offset, offset + 12);
@@ -241,7 +273,7 @@ const backupService = {
     offset += 16;
     const encryptedPayload = backupBuffer.subarray(offset);
 
-    const key = crypto.scryptSync(secret, salt, 32);
+    const key = await deriveBackupAesKey(secret, salt, isV2, hasExplicitPassword);
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(authTag);
 
@@ -255,7 +287,7 @@ const backupService = {
     // Decompression Bomb (Zip Bomb) Guard: enforce strict 250MB uncompressed ceiling
     const MAX_UNCOMPRESSED_BYTES = 250 * 1024 * 1024;
     try {
-      const decompressed = zlib.gunzipSync(compressedBuffer, { maxOutputLength: MAX_UNCOMPRESSED_BYTES });
+      const decompressed = await gunzipAsync(compressedBuffer, { maxOutputLength: MAX_UNCOMPRESSED_BYTES });
       return JSON.parse(decompressed.toString('utf-8'));
     } catch (err: any) {
       if (err?.code === 'ERR_BUFFER_TOO_LARGE') {
@@ -266,4 +298,4 @@ const backupService = {
   },
 };
 
-export { backupService };
+export { backupService, MAGIC_HEADER_V1, MAGIC_HEADER_V2 };

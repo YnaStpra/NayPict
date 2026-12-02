@@ -1,6 +1,7 @@
 import { type Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { photoService } from '@/server/service/photo-service';
+import { PhotoVisibilityEnum } from '@/server/enums/photo-enum';
 import { getPhotoDeviceParams } from '@/lib/viewer-field';
 
 interface PhotoDetailPageProps {
@@ -14,10 +15,11 @@ export async function generateMetadata({ params }: PhotoDetailPageProps): Promis
 
   try {
     const photo = await photoService.getById(photoId);
-    if (!photo) {
+    if (!photo || photo.visibility === PhotoVisibilityEnum.ALBUM_ONLY) {
       return {
         title: `Media Not Found | ${appName}`,
         description: 'The requested media does not exist or has been removed.',
+        robots: { index: false, follow: false },
       };
     }
 

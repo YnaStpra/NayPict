@@ -22,6 +22,7 @@ import { sudoService } from '@/server/service/sudo-service';
 import { accountLockoutRateLimiter, loginRateLimiter } from '@/server/lib/rate-limiter';
 import { verifyTurnstileToken } from '@/server/lib/turnstile';
 import { logSecurityAudit } from '@/server/lib/audit';
+import { sendSecurityAlertWebhook } from '@/server/lib/security-alert';
 
 // This module handles login authentication related services.
 
@@ -197,6 +198,24 @@ const loginService = {
         details: { username: user.username, method: '2fa_totp', isNewDevice },
       });
 
+      if (isNewDevice) {
+        logSecurityAudit({
+          action: 'AUTH_NEW_DEVICE_LOGIN',
+          userId: user.userId,
+          clientIp,
+          details: { username: user.username, ipSubnet, deviceLabel: parseUserAgent(userAgent).label, method: 'totp' },
+        });
+        void sendSecurityAlertWebhook({
+          action: 'AUTH_NEW_DEVICE_LOGIN',
+          username: user.username,
+          userId: user.userId,
+          clientIp,
+          ipSubnet,
+          userAgent,
+          method: 'totp',
+        }).catch(() => {});
+      }
+
       return { token, user: userVo, isNewDevice };
     }
 
@@ -338,6 +357,24 @@ const loginService = {
       clientIp,
       details: { username: user.username, method: 'password', isNewDevice },
     });
+
+    if (isNewDevice) {
+      logSecurityAudit({
+        action: 'AUTH_NEW_DEVICE_LOGIN',
+        userId: user.userId,
+        clientIp,
+        details: { username: user.username, ipSubnet, deviceLabel: parseUserAgent(userAgent).label, method: 'password' },
+      });
+      void sendSecurityAlertWebhook({
+        action: 'AUTH_NEW_DEVICE_LOGIN',
+        username: user.username,
+        userId: user.userId,
+        clientIp,
+        ipSubnet,
+        userAgent,
+        method: 'password',
+      }).catch(() => {});
+    }
 
     return { token, user: userVo, isNewDevice };
   },

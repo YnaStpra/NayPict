@@ -2,7 +2,7 @@
 "use client"
 
 import { useEffect, useState, type FormEvent } from "react"
-import { LoaderCircle } from "lucide-react"
+import { KeyRound, LoaderCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useApp } from "@/app/provider"
 import { NaypictLogo } from "@/components/icons/naypict-logo"
@@ -24,13 +24,17 @@ import { Turnstile } from "@/components/common/turnstile"
 
 interface LoginFormProps extends React.ComponentProps<"div"> {
   loading?: boolean
+  passkeyLoading?: boolean
   onLogin: (params: LoginBo) => void
+  onPasskeyLogin?: (username?: string, turnstileToken?: string) => void
 }
 
 export function LoginForm({
   className,
   loading = false,
+  passkeyLoading = false,
   onLogin,
+  onPasskeyLogin,
   require2Fa = false,
   tempToken = "",
   onBackToLogin,
@@ -48,6 +52,11 @@ export function LoginForm({
   })
   const [totpCode, setTotpCode] = useState("")
   const [turnstileToken, setTurnstileToken] = useState("")
+  const [passkeySupported, setPasskeySupported] = useState(false)
+
+  useEffect(() => {
+    setPasskeySupported(typeof window !== "undefined" && "PublicKeyCredential" in window)
+  }, [])
 
   useEffect(() => {
     const username = process.env.NEXT_PUBLIC_DEMO_USERNAME
@@ -169,11 +178,27 @@ export function LoginForm({
                   onExpire={() => setTurnstileToken("")}
                   className="flex justify-center my-1"
                 />
-                <Field className="mb-2">
-                  <Button type="submit" disabled={loading}>
+                <Field className="mb-2 flex flex-col gap-2">
+                  <Button type="submit" disabled={loading || passkeyLoading}>
                     {loading && <LoaderCircle className="animate-spin" />}
                     {t("signIn")}
                   </Button>
+                  {passkeySupported && onPasskeyLogin && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={loading || passkeyLoading}
+                      onClick={() => onPasskeyLogin(form.username.trim() || undefined, turnstileToken || undefined)}
+                      className="gap-2"
+                    >
+                      {passkeyLoading ? (
+                        <LoaderCircle className="size-4 animate-spin" />
+                      ) : (
+                        <KeyRound className="size-4" />
+                      )}
+                      <span>Sign in with Passkey</span>
+                    </Button>
+                  )}
                 </Field>
               </FieldGroup>
             )}

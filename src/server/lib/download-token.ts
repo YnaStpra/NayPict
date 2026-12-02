@@ -8,20 +8,68 @@ import crypto from 'node:crypto';
 // Ephemeral cryptographically random fallback secret generated on process boot for non-production environments
 const ephemeralFallbackSecret = crypto.randomBytes(32).toString('hex');
 
-function getDownloadSigningSecret(): string {
+const HKDF_SALT = Buffer.from('naypict:download-salt:v1', 'utf8');
+const HKDF_INFO = Buffer.from('naypict:download-token:v1', 'utf8');
+
+function getDownloadSigningKey(): Buffer {
   const secret = process.env.DOWNLOAD_SIGNING_SECRET?.trim() ||
     process.env.JWT_SECRET?.trim() ||
     process.env.MEDIA_GATEWAY_SECRET?.trim();
 
-  if (secret) {
-    return secret;
+  const rawMaterial = secret || (
+    process.env.NODE_ENV === 'production'
+      ? (() => {
+          throw new Error('FATAL: [SECURITY] DOWNLOAD_SIGNING_SECRET, JWT_SECRET, or MEDIA_GATEWAY_SECRET must be configured in production to prevent download token forgery.');
+        })()
+      : ephemeralFallbackSecret
+  );
+
+  // Domain-separated HKDF key derivation ensures JWT_SECRET is never reused as a raw HMAC key
+  return Buffer.from(crypto.hkdfSync('sha256', Buffer.from(rawMaterial, 'utf8'), HKDF_SALT, HKDF_INFO, 32));
+}
+
+/**
+ * Validates that a fallback download redirect URL targets either a safe local route
+ * or an explicitly configured media storage / gateway hostname over HTTPS.
+ */
+export function isAllowedStorageRedirectUrl(target: string, allowedDomains: string[]): boolean {
+  const trimmed = target.trim();
+  if (!trimmed || /[\r\n\0]/.test(trimmed)) {
+    return false;
   }
 
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('FATAL: [SECURITY] DOWNLOAD_SIGNING_SECRET, JWT_SECRET, or MEDIA_GATEWAY_SECRET must be configured in production to prevent download token forgery.');
+  const isSafeLocalPath = trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\');
+  if (isSafeLocalPath) {
+    return true;
   }
 
-  return ephemeralFallbackSecret;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    return false;
+  }
+
+  const targetHost = parsed.hostname.toLowerCase();
+  const normalizedAllowedHosts = allowedDomains
+    .map((entry) => {
+      const val = entry?.trim();
+      if (!val) return '';
+      try {
+        return new URL(val.includes('://') ? val : `https://${val}`).hostname.toLowerCase();
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean);
+
+  return normalizedAllowedHosts.some(
+    (allowedHost) => targetHost === allowedHost || targetHost.endsWith(`.${allowedHost}`)
+  );
 }
 
 /**
@@ -32,9 +80,9 @@ export function createSignedDownloadToken(
   expiresInSeconds: number = 900
 ): { token: string; exp: number } {
   const exp = Math.floor(Date.now() / 1000) + Math.max(60, expiresInSeconds);
-  const secret = getDownloadSigningSecret();
+  const signingKey = getDownloadSigningKey();
   const payload = `${key}:${exp}`;
-  const token = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const token = crypto.createHmac('sha256', signingKey).update(payload).digest('hex');
   return { token, exp };
 }
 
@@ -62,9 +110,9 @@ export function verifySignedDownloadToken(
     return false;
   }
 
-  const secret = getDownloadSigningSecret();
+  const signingKey = getDownloadSigningKey();
   const payload = `${key}:${numericExp}`;
-  const expectedToken = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const expectedToken = crypto.createHmac('sha256', signingKey).update(payload).digest('hex');
 
   const givenBuffer = Buffer.from(token, 'hex');
   const expectedBuffer = Buffer.from(expectedToken, 'hex');

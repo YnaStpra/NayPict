@@ -11,6 +11,30 @@ import type { HonoEnv } from '../hono/type';
 
 // This module registers login and logout interfaces.
 
+export function setLoginAuthCookies(c: Context, token: string) {
+  setCookie(c, TOKEN_COOKIE_NAME, token, {
+    path: '/',
+    maxAge: TOKEN_COOKIE_MAX_AGE,
+    sameSite: 'Lax',
+    secure: process.env.NODE_ENV === 'production',
+    httpOnly: true,
+  });
+
+  // Set client-readable session marker so client-side state knows an active session exists
+  setCookie(c, 'naypict_session', 'active', {
+    path: '/',
+    maxAge: TOKEN_COOKIE_MAX_AGE,
+    sameSite: 'Lax',
+    secure: process.env.NODE_ENV === 'production',
+    httpOnly: false,
+  });
+
+  // If in production with __Host- prefix, clear any legacy un-prefixed token
+  if (TOKEN_COOKIE_NAME !== 'token') {
+    deleteCookie(c, 'token', { path: '/' });
+  }
+}
+
 export function registerLoginApi(app: Hono<HonoEnv>) {
   // User login, Return after success JWT and user info or 2FA prompt.
   app.post('/login', async (c: Context) => {
@@ -24,27 +48,7 @@ export function registerLoginApi(app: Hono<HonoEnv>) {
     const data = await loginService.login(params, clientIp, { userAgent, acceptLanguage });
 
     if (data.token) {
-      setCookie(c, TOKEN_COOKIE_NAME, data.token, {
-        path: '/',
-        maxAge: TOKEN_COOKIE_MAX_AGE,
-        sameSite: 'Lax',
-        secure: process.env.NODE_ENV === 'production',
-        httpOnly: true,
-      });
-
-      // Set client-readable session marker so client-side state knows an active session exists
-      setCookie(c, 'naypict_session', 'active', {
-        path: '/',
-        maxAge: TOKEN_COOKIE_MAX_AGE,
-        sameSite: 'Lax',
-        secure: process.env.NODE_ENV === 'production',
-        httpOnly: false,
-      });
-
-      // If in production with __Host- prefix, clear any legacy un-prefixed token
-      if (TOKEN_COOKIE_NAME !== 'token') {
-        deleteCookie(c, 'token', { path: '/' });
-      }
+      setLoginAuthCookies(c, data.token);
     }
 
     return c.json(result.ok(data));

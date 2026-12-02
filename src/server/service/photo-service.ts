@@ -248,6 +248,62 @@ function getCanonicalMimeType(filename: string, fileType?: string): string {
   return resolved;
 }
 
+const IMAGE_HEADER_MAGIC_SIGNATURES: { bytes: number[]; mask?: number[]; mime: string; check?: (buf: Buffer) => boolean }[] = [
+  { bytes: [0xFF, 0xD8], mime: 'image/jpeg' },
+  { bytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], mime: 'image/png' },
+  { bytes: [0x47, 0x49, 0x46, 0x38], mime: 'image/gif' },
+  {
+    bytes: [0x52, 0x49, 0x46, 0x46],
+    mime: 'image/webp',
+    check: (buf) => buf.length >= 12 && buf.toString('ascii', 8, 12) === 'WEBP',
+  },
+  { bytes: [0x49, 0x49, 0x2A, 0x00], mime: 'image/tiff' },
+  { bytes: [0x4D, 0x4D, 0x00, 0x2A], mime: 'image/tiff' },
+  { bytes: [0x42, 0x4D], mime: 'image/bmp' },
+  { bytes: [0xFF, 0x0A], mime: 'image/jxl' },
+  { bytes: [0x00, 0x00, 0x00, 0x0C, 0x4A, 0x58, 0x4C, 0x20], mime: 'image/jxl' },
+];
+
+const TEXT_POLYGLOT_PREFIXES = ['<html', '<!doctype', '<script', '<svg', '<?xml', '<?php', '#!'];
+
+/**
+ * Validate first 64+ header bytes of a directly uploaded object against expected MIME category.
+ * Rejects HTML/SVG/script polyglots and mismatched executable/document headers stored via presigned URLs.
+ */
+export function verifyUploadedHeaderMagicBytes(headerBuf: Buffer, expectedMime: string): boolean {
+  if (!headerBuf || headerBuf.length < 4) {
+    return false;
+  }
+
+  const normalizedAscii = headerBuf.subarray(0, 64).toString('utf8').replace(/^\uFEFF/, '').trimStart().toLowerCase();
+  if (normalizedAscii.startsWith('<') || TEXT_POLYGLOT_PREFIXES.some((prefix) => normalizedAscii.startsWith(prefix))) {
+    return false;
+  }
+
+  const isExpectedVideo = ALLOWED_VIDEO_MIMES.has(expectedMime);
+
+  // ISO Base Media File Format (`ftyp` box at offset 4) used by HEIC/HEIF/AVIF as well as MP4/MOV/M4V
+  const hasFtypBox = headerBuf.length >= 12 && headerBuf.toString('ascii', 4, 8) === 'ftyp';
+  if (isExpectedVideo) {
+    const isEbml = headerBuf[0] === 0x1A && headerBuf[1] === 0x45 && headerBuf[2] === 0xDF && headerBuf[3] === 0xA3; // WebM/MKV
+    const isOgg = headerBuf.toString('ascii', 0, 4) === 'OggS';
+    return hasFtypBox || isEbml || isOgg;
+  }
+
+  if (hasFtypBox) {
+    const brand = headerBuf.toString('ascii', 8, 12).toLowerCase();
+    const imageBrands = new Set(['avif', 'avis', 'heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1']);
+    return imageBrands.has(brand) || expectedMime === 'image/avif' || expectedMime === 'image/heic' || expectedMime === 'image/heif';
+  }
+
+  return IMAGE_HEADER_MAGIC_SIGNATURES.some((sig) => {
+    if (headerBuf.length < sig.bytes.length) return false;
+    const matched = sig.bytes.every((byte, idx) => headerBuf[idx] === byte);
+    if (!matched) return false;
+    return sig.check ? sig.check(headerBuf) : true;
+  });
+}
+
 /**
  * Convert a storage object stream or typed body into a single Node.js Buffer.
  */
@@ -2037,6 +2093,16 @@ const photoService = {
       if (headCheck.size && headCheck.size > 500 * 1024 * 1024) {
         throw new BizError('photo.fileTooLarge');
       }
+      const headMime = headCheck.contentType?.split(';')[0]?.trim().toLowerCase();
+      if (headMime && headMime !== 'application/octet-stream' && !ALLOWED_UPLOAD_MIMES.has(headMime)) {
+        throw new BizError('photo.invalidFileType', 400);
+      }
+      // Security: Inspect leading magic bytes of direct-to-R2 original to block HTML/SVG/script polyglots
+      const headerObj = await storage.get(key, photoStorage.storageId, 'bytes=0-63');
+      const headerBuf = (await readStorageBodyToBuffer(headerObj.body)).subarray(0, 64);
+      if (!verifyUploadedHeaderMagicBytes(headerBuf, finalType)) {
+        throw new BizError('photo.invalidFileType', 400);
+      }
       if (previewKey) {
         const previewHead = await storage.head(previewKey, photoStorage.storageId).catch(() => ({ exists: true }));
         if (!previewHead.exists) {
@@ -2554,7 +2620,7 @@ const photoService = {
       }
     }
 
-    // Hide photos belonging to any archived album from unauthenticated visitors
+    // Hide photos belonging to any archived album or standalone ALBUM_ONLY photos from unauthenticated visitors
     if (!currentUserId) {
       const archivedIds = await getArchivedAlbumIds();
       if (archivedIds.length > 0) {
@@ -2565,6 +2631,19 @@ const photoService = {
           .limit(1);
 
         if (archivedAlbumRel) {
+          return null;
+        }
+      }
+
+      if (photo.visibility === PhotoVisibilityEnum.ALBUM_ONLY) {
+        const [activeAlbumRel] = await readOrm
+          .select({ id: albumPhotoTab.id })
+          .from(albumPhotoTab)
+          .innerJoin(albumTab, eq(albumTab.albumId, albumPhotoTab.albumId))
+          .where(and(eq(albumPhotoTab.photoId, photoId), eq(albumTab.isArchived, 0)))
+          .limit(1);
+
+        if (!activeAlbumRel) {
           return null;
         }
       }
