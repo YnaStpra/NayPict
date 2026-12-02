@@ -99,3 +99,16 @@ export function invalidateSwApiCache() {
   } catch {}
 }
 
+/**
+ * Clear session-adjacent Service Worker caches upon logout or privilege change.
+ */
+export function clearPrivateSwCache() {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return
+
+  try {
+    navigator.serviceWorker.controller.postMessage({
+      type: "CLEAR_PRIVATE_CACHE",
+    })
+  } catch {}
+}
+

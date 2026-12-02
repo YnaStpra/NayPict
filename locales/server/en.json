@@ -87,6 +87,10 @@
   "landing.invalidPhotoSelection": "One or more selected photos are not eligible for the public landing gallery.",
   "photo.checksumRequired": "File checksum is required.",
   "photo.checksumInvalid": "Invalid file checksum format.",
-  "photo.invalidRotation": "Rotation angle must be a multiple of 90 degrees."
+  "photo.invalidRotation": "Rotation angle must be a multiple of 90 degrees.",
+  "webauthn.challengeExpired": "Your passkey verification challenge expired. Please try again.",
+  "webauthn.verificationFailed": "Passkey verification failed. Please confirm with your device and retry.",
+  "webauthn.credentialNotFound": "The selected passkey could not be found.",
+  "webauthn.tooManyCredentials": "You have reached the maximum number of registered passkeys (15)."
 }
 

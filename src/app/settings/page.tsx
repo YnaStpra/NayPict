@@ -30,6 +30,7 @@ import { useApp } from "@/app/provider"
 import { useSettingContext } from "@/app/settings/provider"
 import { SettingItem } from "@/components/setting/setting-item"
 import { TotpSettingsCard } from "@/components/setting/totp-settings-card"
+import { PasskeySettingsCard } from "@/components/setting/passkey-settings-card"
 import { ActiveSessionsCard } from "@/components/setting/active-sessions-card"
 import { DatabaseBackupCard } from "@/components/setting/database-backup-card"
 import { settingSet } from "@/request/setting"
@@ -268,6 +269,7 @@ export default function Page() {
               />
             </SettingItem>
             <TotpSettingsCard />
+            <PasskeySettingsCard />
             <ActiveSessionsCard />
             <DatabaseBackupCard />
           </div>

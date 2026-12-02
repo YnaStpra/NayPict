@@ -12,6 +12,7 @@ import { visitorSessionTab, visitorActivityTab } from '@/server/entity/analytics
 import { settingTab } from '@/server/entity/setting';
 import { storageTab } from '@/server/entity/storage';
 import { userTab } from '@/server/entity/user';
+import { webauthnCredentialTab } from '@/server/entity/webauthn';
 
 // This module exports uniformly Drizzle Database table structure.
 
@@ -31,6 +32,7 @@ const schema = {
   userTab,
   visitorSessionTab,
   visitorActivityTab,
+  webauthnCredentialTab,
 };
 
 export { schema };

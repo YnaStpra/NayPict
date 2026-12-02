@@ -52,7 +52,10 @@ function determineSeverity(action: string): 'INFO' | 'WARNING' | 'CRITICAL' {
     act.includes('PASSWORD') ||
     act.includes('STATUS') ||
     act.includes('REVOKE') ||
-    act.includes('BACKUP')
+    act.includes('BACKUP') ||
+    act.includes('ANOMALY') ||
+    act.includes('NEW_DEVICE') ||
+    act.includes('PASSKEY')
   ) {
     return 'WARNING';
   }

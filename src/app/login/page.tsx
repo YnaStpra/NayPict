@@ -4,8 +4,10 @@ import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, ArrowRight, ShieldCheck, LogOut, LoaderCircle } from "lucide-react"
+import { startAuthentication } from "@simplewebauthn/browser"
 import { LoginForm } from "@/components/login/login-form"
 import { login, logout } from "@/request/login"
+import { getPasskeyLoginOptions, verifyPasskeyLogin } from "@/request/webauthn"
 import { userInfo as fetchUserInfo } from "@/request/user"
 import { type LoginBo } from "@/server/entity/bo/login"
 import { type UserInfoVo } from "@/server/entity/vo/user"
@@ -25,6 +27,7 @@ export default function LoginPage() {
   const [showLoginForm, setShowLoginForm] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [passkeyLoading, setPasskeyLoading] = useState(false)
   const [require2Fa, setRequire2Fa] = useState(false)
   const [tempToken, setTempToken] = useState("")
   const router = useRouter()
@@ -83,6 +86,39 @@ export default function LoginPage() {
       .finally(() => {
         setLoading(false)
       })
+  }
+
+  async function handlePasskeyLogin(username?: string, turnstileToken?: string) {
+    setPasskeyLoading(true)
+    try {
+      const challengeData = await getPasskeyLoginOptions(username)
+      const assertion = await startAuthentication({ optionsJSON: challengeData.options as any })
+      const res = await verifyPasskeyLogin({
+        challengeToken: challengeData.challengeToken,
+        response: assertion,
+        turnstileToken,
+      })
+
+      if (res?.user) {
+        setUserInfo(res.user)
+        router.replace(res.user.type === UserTypeEnum.ADMIN ? "/admin" : "/photos")
+        return
+      }
+
+      const info = await fetchUserInfo()
+      if (info) {
+        setUserInfo(info)
+        router.replace(info.type === UserTypeEnum.ADMIN ? "/admin" : "/photos")
+      }
+    } catch (err: any) {
+      if (err?.name === "NotAllowedError") {
+        toast.info("Passkey sign-in was cancelled.")
+      } else {
+        toast.error(err?.message || "Passkey authentication failed.")
+      }
+    } finally {
+      setPasskeyLoading(false)
+    }
   }
 
   function handleLogout() {
@@ -219,7 +255,9 @@ export default function LoginPage() {
             )}
             <LoginForm
               loading={loading}
+              passkeyLoading={passkeyLoading}
               onLogin={handleLogin}
+              onPasskeyLogin={handlePasskeyLogin}
               require2Fa={require2Fa}
               tempToken={tempToken}
               onBackToLogin={() => {

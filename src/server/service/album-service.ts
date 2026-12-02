@@ -24,6 +24,7 @@ import { formatHttpUrl, toMediaUrl } from '@/lib/url';
 import { fileService } from '@/server/service/file-service';
 import { FileTypeEnum } from '@/server/enums/file-enum';
 import { invalidateMediaFileCache } from '@/server/lib/media-cache';
+import { resolveIsAdminUser } from '@/server/lib/admin-role';
 import { type File } from '@/server/entity/file';
 import { syncService } from '@/server/service/sync-service';
 
@@ -120,8 +121,13 @@ const albumService = {
 
   // Query the list of photo albums with automatic cover resolution.
   async list(userId?: string, isArchived: number = 0): Promise<AlbumVo[]> {
-    // Fast-path edge cache check for unauthenticated public album queries
-    const cacheKey = !userId ? `album_list_${isArchived}` : null;
+    const isAdmin = await resolveIsAdminUser(userId);
+    if (isArchived === 1 && !isAdmin) {
+      return [];
+    }
+
+    // Fast-path edge cache check for unauthenticated/non-admin public album queries
+    const cacheKey = !isAdmin ? `album_list_${isArchived}` : null;
     if (cacheKey) {
       const entry = publicAlbumListCache.get(cacheKey);
       if (entry && Date.now() < entry.expires) {
@@ -153,7 +159,7 @@ const albumService = {
         isNull(photoTab.visibility)
       )!
     ];
-    if (userId) {
+    if (isAdmin && userId) {
       wherePhotoList.push(eq(photoTab.userId, userId));
     }
 

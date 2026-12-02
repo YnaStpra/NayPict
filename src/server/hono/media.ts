@@ -20,7 +20,7 @@ import { i18nMiddleware, t } from '@/server/i18n';
 import { antiHotlink } from '@/server/security/hotlink';
 import { botBlocker } from '@/server/security/bot-blocker';
 import { userService } from '@/server/service/user-service';
-import { UserTypeEnum } from '@/server/enums/user-enum';
+import { UserStatusEnum, UserTypeEnum } from '@/server/enums/user-enum';
 import { getCachedMediaFile, invalidateMediaFileCache, setCachedMediaFile } from '@/server/lib/media-cache';
 import { settingService } from '@/server/service/setting-service';
 import { SettingHideGpsEnum } from '@/server/enums/setting-enum';
@@ -133,15 +133,25 @@ media.get('*', async (c: Context, next: Next) => {
   }
 
   const userId = getUserId();
+  let isAdmin = false;
+  if (userId) {
+    try {
+      const user = await userService.getById(userId);
+      isAdmin = Boolean(user && user.status !== UserStatusEnum.DISABLE && user.type === UserTypeEnum.ADMIN);
+    } catch {
+      isAdmin = false;
+    }
+  }
+
   let hasActiveAlbum = true;
 
-  // If photo is in trash / recycled, only allow authenticated user/admin to view
-  if (photoFile.status === PhotoStatusEnum.DELETE && !userId) {
+  // If photo is in trash / recycled, only allow active administrator to view
+  if (photoFile.status === PhotoStatusEnum.DELETE && !isAdmin) {
     return next();
   }
 
-  // If photo is archived, only allow authenticated user/admin to view
-  if (photoFile.visibility === PhotoVisibilityEnum.ARCHIVED && !userId) {
+  // If photo is archived, only allow active administrator to view
+  if (photoFile.visibility === PhotoVisibilityEnum.ARCHIVED && !isAdmin) {
     return next();
   }
 
@@ -155,7 +165,7 @@ media.get('*', async (c: Context, next: Next) => {
       .limit(1);
 
     hasActiveAlbum = Boolean(activeAlbumRel);
-    if (!hasActiveAlbum && !userId) {
+    if (!hasActiveAlbum && !isAdmin) {
       return next();
     }
   }
@@ -168,16 +178,6 @@ media.get('*', async (c: Context, next: Next) => {
   );
 
   const isDownloadRequested = c.req.query('download') === '1' || c.req.query('download') === 'true';
-
-  let isAdmin = false;
-  if (userId) {
-    try {
-      const user = await userService.getById(userId);
-      isAdmin = user?.type === UserTypeEnum.ADMIN;
-    } catch {
-      isAdmin = false;
-    }
-  }
 
   // Server-side Download Protection for ORIGINAL photo requests and explicit original video download requests
   if (photoFile.type === FileTypeEnum.ORIGINAL && (!isVideo || isDownloadRequested)) {

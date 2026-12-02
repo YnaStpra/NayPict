@@ -1,10 +1,11 @@
-import { cookies } from "next/headers"
 import { ArchiveProvider } from "@/app/archive/provider"
-import { getLoginInfo } from "@/lib/cookie"
+import { requireAdminLayoutSession } from "@/lib/admin-auth"
 import { PHOTO_LIST_PAGE_SIZE } from "@/server/const/global"
 import { PhotoVisibilityEnum } from "@/server/enums/photo-enum"
 import { photoService } from "@/server/service/photo-service"
 import { albumService } from "@/server/service/album-service"
+
+export const dynamic = 'force-dynamic'
 
 interface ArchiveLayoutProps {
   children: React.ReactNode
@@ -12,8 +13,7 @@ interface ArchiveLayoutProps {
 
 // Server Component: Fetches initial archived albums & photos for admin archive page
 export default async function ArchiveLayout({ children }: ArchiveLayoutProps) {
-  const cookieStore = await cookies()
-  const { userId } = await getLoginInfo(cookieStore.toString())
+  const { userId } = await requireAdminLayoutSession()
 
   const [photoData, archivedAlbums] = await Promise.all([
     photoService.list({

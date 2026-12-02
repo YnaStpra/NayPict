@@ -134,9 +134,9 @@ function isPublicObjectKey(key) {
 }
 
 // Permit requests without CORS context or with an approved origin.
-function isRequestOriginAllowed(request, allowedOrigin) {
+function isRequestOriginAllowed(request, allowedOrigin, env) {
   const requestOrigin = request.headers.get("Origin")
-  return isOriginAllowed(requestOrigin, allowedOrigin)
+  return isOriginAllowed(requestOrigin, allowedOrigin, env)
 }
 
 // Check whether a request asks R2 to evaluate HTTP cache preconditions.
@@ -400,12 +400,12 @@ const mediaGateway = {
       return errorResponse("Method not allowed.", 405, allowedOrigin, { Allow: ALLOW_METHODS })
     }
 
-    if (!isRequestOriginAllowed(request, allowedOrigin)) {
+    if (!isRequestOriginAllowed(request, allowedOrigin, env)) {
       return errorResponse("Origin not allowed.", 403, allowedOrigin)
     }
 
     const referer = request.headers.get("Referer")
-    if (referer && !isRefererAllowed(referer, allowedOrigin)) {
+    if (referer && !isRefererAllowed(referer, allowedOrigin, env)) {
       return errorResponse("Hotlinking forbidden.", 403, allowedOrigin)
     }
 

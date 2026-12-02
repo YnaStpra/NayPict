@@ -84,6 +84,10 @@
   "user.passwordMatchesUsername": "密码不能与用户名相同。",
   "photo.checksumRequired": "文件校验和不能为空。",
   "photo.checksumInvalid": "文件校验和格式无效。",
-  "photo.invalidRotation": "旋转角度必须是 90 度的整数倍。"
+  "photo.invalidRotation": "旋转角度必须是 90 度的整数倍。",
+  "webauthn.challengeExpired": "通行密钥验证已过期，请重试。",
+  "webauthn.verificationFailed": "通行密钥验证失败，请在设备上重新确认。",
+  "webauthn.credentialNotFound": "未找到所选的通行密钥。",
+  "webauthn.tooManyCredentials": "已达到最多可绑定的通行密钥数量上限（15个）。"
 }
 
