@@ -34,3 +34,13 @@ export function userSudoDrop() {
   return http.post<{ active: boolean; remainingSeconds: number }>('/user/sudo/drop');
 }
 
+// Generate Passkey challenge options for elevating current Admin session to Sudo Mode.
+export function userSudoPasskeyOptions() {
+  return http.post<Record<string, unknown>>('/user/sudo/passkey/options', {});
+}
+
+// Verify Passkey assertion to elevate current Admin session to Sudo Mode.
+export function userSudoPasskeyVerify(response: unknown) {
+  return http.post<{ active: boolean; remainingSeconds: number }>('/user/sudo/passkey/verify', { response });
+}
+

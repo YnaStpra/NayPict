@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Fingerprint, Plus, Trash2, LoaderCircle, KeyRound } from "lucide-react"
-import { startRegistration } from "@simplewebauthn/browser"
+import { Fingerprint, Plus, Trash2, LoaderCircle, KeyRound, ShieldCheck } from "lucide-react"
+import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 import { toast } from "sonner"
+import { userSudoPasskeyOptions, userSudoPasskeyVerify } from "@/request/user"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SettingItem } from "@/components/setting/setting-item"
@@ -32,6 +33,7 @@ export function PasskeySettingsCard() {
   const [deviceName, setDeviceName] = useState("")
   const [registering, setRegistering] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [elevatingSudo, setElevatingSudo] = useState(false)
   const [supported, setSupported] = useState(false)
 
   useModalBackHandler(addDialogOpen, setAddDialogOpen)
@@ -101,6 +103,25 @@ export function PasskeySettingsCard() {
     }
   }
 
+  async function handleElevateSudoWithPasskey() {
+    if (!supported) return
+    setElevatingSudo(true)
+    try {
+      const options = await userSudoPasskeyOptions()
+      const assertion = await startAuthentication({ optionsJSON: options as any })
+      await userSudoPasskeyVerify(assertion)
+      toast.success("Admin Sudo Mode enabled for 15 minutes")
+    } catch (err: any) {
+      if (err?.name === "NotAllowedError") {
+        toast.info("Passkey verification was cancelled.")
+      } else if (!err?.__toastShown) {
+        toast.error(humanizeError(err?.message || "Failed to verify passkey for Sudo Mode."))
+      }
+    } finally {
+      setElevatingSudo(false)
+    }
+  }
+
   return (
     <>
       <SettingItem
@@ -129,6 +150,24 @@ export function PasskeySettingsCard() {
               <Plus className="size-3.5" />
               <span>Add Passkey</span>
             </Button>
+            {passkeys.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!supported || elevatingSudo}
+                onClick={handleElevateSudoWithPasskey}
+                className="gap-1.5"
+                title="Verify with Passkey to elevate Sudo Mode for high-risk settings"
+              >
+                {elevatingSudo ? (
+                  <LoaderCircle className="size-3.5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="size-3.5" />
+                )}
+                <span>Unlock Sudo</span>
+              </Button>
+            )}
           </div>
 
           {passkeys.length > 0 && (

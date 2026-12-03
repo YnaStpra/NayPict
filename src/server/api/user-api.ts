@@ -7,6 +7,8 @@ import { logSecurityAudit } from '@/server/lib/audit';
 import { avatarUploadRateLimiter, passwordChangeRateLimiter, sudoRateLimiter } from '@/server/lib/rate-limiter';
 import { userService } from '@/server/service/user-service';
 import { sudoService } from '@/server/service/sudo-service';
+import { webauthnService } from '@/server/service/webauthn-service';
+import { resolveWebauthnRpConfig } from '@/server/lib/webauthn-rp';
 import BizError from '@/server/error/biz-error';
 import type { HonoEnv } from '../hono/type';
 
@@ -238,5 +240,62 @@ export function registerUserApi(app: Hono<HonoEnv>) {
     });
 
     return c.json(result.ok({ active: false, remainingSeconds: 0 }));
+  });
+
+  // Generate WebAuthn assertion options to elevate current Admin session to Sudo Mode using a registered Passkey.
+  app.post('/user/sudo/passkey/options', async (c: Context) => {
+    const currentUserId = getUserId();
+    if (!currentUserId) {
+      throw new BizError('auth.failed', 401);
+    }
+
+    const clientIp = getClientIp(c);
+    const rateLimit = await sudoRateLimiter.consume(`${currentUserId}:${clientIp}`);
+    if (!rateLimit.allowed) {
+      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
+      return c.json(result.fail('Sudo elevation rate limit exceeded. Please wait a moment.', 429), 429);
+    }
+
+    const rp = resolveWebauthnRpConfig(c);
+    const options = await webauthnService.createSudoOptions(currentUserId, rp);
+    return c.json(result.ok(options));
+  });
+
+  // Verify WebAuthn Passkey assertion and elevate current Admin session to Sudo Mode (15-minute window).
+  app.post('/user/sudo/passkey/verify', async (c: Context) => {
+    const currentUserId = getUserId();
+    if (!currentUserId) {
+      throw new BizError('auth.failed', 401);
+    }
+
+    const clientIp = getClientIp(c);
+    const rateLimit = await sudoRateLimiter.consume(`${currentUserId}:${clientIp}`);
+    if (!rateLimit.allowed) {
+      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
+      return c.json(result.fail('Sudo elevation rate limit exceeded. Please wait a moment.', 429), 429);
+    }
+
+    const body = await c.req.json<{ response: any }>();
+    try {
+      await webauthnService.verifySudoAssertion(currentUserId, body.response);
+    } catch (err) {
+      logSecurityAudit({
+        action: 'USER_SUDO_FAILED',
+        userId: currentUserId,
+        clientIp,
+        details: { method: 'passkey', error: err instanceof Error ? err.message : 'failed' },
+      });
+      throw err;
+    }
+
+    logSecurityAudit({
+      action: 'USER_SUDO_ELEVATE',
+      userId: currentUserId,
+      clientIp,
+      details: { method: 'passkey' },
+    });
+
+    const status = await sudoService.isSudoActive(currentUserId);
+    return c.json(result.ok(status));
   });
 }

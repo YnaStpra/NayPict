@@ -51,13 +51,24 @@ async function validateStorageUrl(rawUrl?: string | null): Promise<void> {
       if (isPrivateOrReservedIp(host)) {
         throw new BizError('storage.ssrfBlocked');
       }
+      if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
+        throw new BizError('storage.invalidUrlProtocol');
+      }
       return;
     }
 
-    // DNS Rebinding and private IP resolution defense in production or test environments
+    // Require HTTPS transport for external storage endpoints/domains in production
+    if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
+      throw new BizError('storage.invalidUrlProtocol');
+    }
+
+    // DNS Rebinding and private IP resolution defense (fail closed in production if lookup fails)
     if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test') {
       try {
         const addresses = await dns.lookup(host, { all: true });
+        if (!addresses || addresses.length === 0) {
+          throw new BizError('storage.ssrfBlocked');
+        }
         for (const addr of addresses) {
           if (isPrivateOrReservedIp(addr.address)) {
             throw new BizError('storage.ssrfBlocked');
@@ -65,6 +76,9 @@ async function validateStorageUrl(rawUrl?: string | null): Promise<void> {
         }
       } catch (err) {
         if (err instanceof BizError) throw err;
+        if (process.env.NODE_ENV === 'production') {
+          throw new BizError('storage.ssrfBlocked');
+        }
       }
     }
   } catch (err) {

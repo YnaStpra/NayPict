@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { sign, verify } from 'hono/jwt';
 import { type JWTPayload } from 'hono/utils/jwt/types';
 import { TOKEN_COOKIE_MAX_AGE } from '@/server/const/global';
@@ -10,6 +11,15 @@ interface LoginTokenPayload extends JWTPayload {
   tokenVersion?: number;
 }
 
+const JWT_HKDF_SALT = Buffer.from('naypict:jwt-salt:v2', 'utf8');
+const JWT_HKDF_INFO = Buffer.from('naypict:jwt-session:v2', 'utf8');
+
+function deriveJwtSigningKey(rawSecret: string): string {
+  return Buffer.from(
+    crypto.hkdfSync('sha256', Buffer.from(rawSecret, 'utf8'), JWT_HKDF_SALT, JWT_HKDF_INFO, 32)
+  ).toString('hex');
+}
+
 // Retrieve JWT secret from environment and fail fast if missing or insufficient.
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
@@ -19,7 +29,7 @@ function getJwtSecret(): string {
   if (process.env.NODE_ENV === 'production' && secret.length < 32) {
     throw new Error('FATAL: [SECURITY] JWT_SECRET must be at least 32 characters long in production (RFC 7518 HS256 requirement).');
   }
-  return secret;
+  return deriveJwtSigningKey(secret);
 }
 
 // Generate and return a JWT token after successful login with RFC 7519 standard claims.
@@ -46,22 +56,24 @@ async function verifyLoginToken(token: string | undefined): Promise<LoginTokenPa
     return null;
   }
 
-  const secret = process.env.JWT_SECRET?.trim();
-  if (!secret) {
+  const rawSecret = process.env.JWT_SECRET?.trim();
+  if (!rawSecret) {
     console.error('FATAL: [SECURITY] JWT_SECRET is not configured — token verification rejected.');
     return null;
   }
 
   try {
-    const payload = await verify(token, secret, 'HS256');
+    const derivedKey = deriveJwtSigningKey(rawSecret);
+    const payload = await verify(token, derivedKey, 'HS256');
 
     if (
       typeof payload.userId !== 'string'
       || typeof payload.uuid !== 'string'
-      || (payload.tokenVersion !== undefined
-        && (!Number.isInteger(payload.tokenVersion) || Number(payload.tokenVersion) < 1))
-      || (payload.iss !== undefined && payload.iss !== 'naypict')
-      || (payload.aud !== undefined && payload.aud !== 'naypict-web')
+      || typeof payload.tokenVersion !== 'number'
+      || !Number.isInteger(payload.tokenVersion)
+      || payload.tokenVersion < 1
+      || payload.iss !== 'naypict'
+      || payload.aud !== 'naypict-web'
     ) {
       return null;
     }

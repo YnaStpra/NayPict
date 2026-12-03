@@ -1340,6 +1340,25 @@ const photoService = {
 
     await storage.completeMultipartUpload(key, uploadId, params.parts, params.storageId);
 
+    // Security: Verify assembled object size and leading magic bytes to block multipart polyglots
+    try {
+      const expectedMime = getCanonicalMimeType(key);
+      const headCheck = await storage.head(key, params.storageId);
+      if (!headCheck.exists || (headCheck.size && headCheck.size > 2 * 1024 * 1024 * 1024)) {
+        await storage.delete(key, params.storageId).catch(() => {});
+        throw new BizError(headCheck.size && headCheck.size > 2 * 1024 * 1024 * 1024 ? 'photo.fileTooLarge' : 'photo.uploadFailed', 400);
+      }
+      const headerObj = await storage.get(key, params.storageId, 'bytes=0-63');
+      const headerBuf = (await readStorageBodyToBuffer(headerObj.body)).subarray(0, 64);
+      if (!verifyUploadedHeaderMagicBytes(headerBuf, expectedMime)) {
+        await storage.delete(key, params.storageId).catch(() => {});
+        throw new BizError('photo.invalidFileType', 400);
+      }
+    } catch (verifyErr) {
+      if (verifyErr instanceof BizError) throw verifyErr;
+      throw new BizError('photo.uploadFailed', 400);
+    }
+
     return {
       success: true,
       key,

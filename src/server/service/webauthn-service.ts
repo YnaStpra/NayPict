@@ -23,6 +23,7 @@ import { sendSecurityAlertWebhook } from '@/server/lib/security-alert';
 import { parseUserAgent } from '@/server/lib/user-agent';
 import { loginService } from '@/server/service/login-service';
 import { userService } from '@/server/service/user-service';
+import { sudoService } from '@/server/service/sudo-service';
 import type { ResolvedWebauthnRp } from '@/server/lib/webauthn-rp';
 
 const CHALLENGE_TTL_SECONDS = 300;
@@ -427,5 +428,109 @@ export const webauthnService = {
     }
 
     return { token, user: userVo, isNewDevice };
+  },
+
+  async createSudoOptions(userId: string, rp: ResolvedWebauthnRp) {
+    const userCreds = await readOrm
+      .select({
+        credentialId: webauthnCredentialTab.credentialId,
+        transports: webauthnCredentialTab.transports,
+      })
+      .from(webauthnCredentialTab)
+      .where(eq(webauthnCredentialTab.userId, userId));
+
+    if (userCreds.length === 0) {
+      throw new BizError('webauthn.credentialNotFound', 400);
+    }
+
+    const options = await generateAuthenticationOptions({
+      rpID: rp.rpID,
+      allowCredentials: userCreds.map((c) => ({
+        id: c.credentialId,
+        transports: parseTransports(c.transports),
+      })),
+      userVerification: 'required',
+    });
+
+    await cache.set(
+      `webauthn_sudo_challenge_${userId}`,
+      {
+        challenge: options.challenge,
+        rpID: rp.rpID,
+        expectedOrigins: rp.expectedOrigins,
+        userId,
+      },
+      { ttl: CHALLENGE_TTL_SECONDS }
+    );
+
+    return options;
+  },
+
+  async verifySudoAssertion(
+    userId: string,
+    response: AuthenticationResponseJSON
+  ): Promise<void> {
+    if (!response?.id) {
+      throw new BizError('webauthn.verificationFailed', 400);
+    }
+
+    const challengeKey = `webauthn_sudo_challenge_${userId}`;
+    const pending = await cache.get<{
+      challenge: string;
+      rpID: string;
+      expectedOrigins: string[];
+      userId: string;
+    }>(challengeKey);
+    // Single-use challenge consumption prevents assertion replay
+    await cache.delete(challengeKey);
+
+    if (!pending || pending.userId !== userId) {
+      throw new BizError('webauthn.challengeExpired', 400);
+    }
+
+    // Strict ownership check prevents elevating Sudo using another user's passkey
+    const [credRow] = await readOrm
+      .select()
+      .from(webauthnCredentialTab)
+      .where(and(eq(webauthnCredentialTab.credentialId, response.id), eq(webauthnCredentialTab.userId, userId)))
+      .limit(1);
+
+    if (!credRow) {
+      throw new BizError('webauthn.credentialNotFound', 403);
+    }
+
+    let verification;
+    try {
+      verification = await verifyAuthenticationResponse({
+        response,
+        expectedChallenge: pending.challenge,
+        expectedOrigin: pending.expectedOrigins,
+        expectedRPID: pending.rpID,
+        requireUserVerification: true,
+        credential: {
+          id: credRow.credentialId,
+          publicKey: new Uint8Array(Buffer.from(credRow.publicKey, 'base64url')),
+          counter: credRow.counter,
+          transports: parseTransports(credRow.transports),
+        },
+      });
+    } catch (err) {
+      console.warn('[WEBAUTHN-SUDO] Assertion verification failed:', err);
+      throw new BizError('webauthn.verificationFailed', 401);
+    }
+
+    if (!verification.verified) {
+      throw new BizError('webauthn.verificationFailed', 401);
+    }
+
+    await orm
+      .update(webauthnCredentialTab)
+      .set({
+        counter: verification.authenticationInfo.newCounter,
+        lastUsedAt: new Date().toISOString(),
+      })
+      .where(eq(webauthnCredentialTab.id, credRow.id));
+
+    await sudoService.grantSudo(userId);
   },
 };
