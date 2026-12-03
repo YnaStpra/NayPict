@@ -11,6 +11,8 @@ const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const SENSITIVE_MUTATION_PATHS = [
   '/user/sudo',
   '/user/sudo/drop',
+  '/user/sudo/passkey/options',
+  '/user/sudo/passkey/verify',
   '/user/set',
   '/user/setUserPassword',
   '/user/setAvatar',

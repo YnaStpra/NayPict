@@ -75,15 +75,21 @@ export const sudoService = {
       }
     }
 
+    await this.grantSudo(userId);
+    return true;
+  },
+
+  /**
+   * Persist elevated Sudo Mode window for an authenticated administrator.
+   */
+  async grantSudo(userId: string): Promise<void> {
     const now = Date.now();
     const data: SudoSessionData = {
       elevated: true,
       elevatedAt: now,
       expiresAt: now + SUDO_TTL_SECONDS * 1000,
     };
-
     await cache.set(SUDO_CACHE_PREFIX + userId, data, { ttl: SUDO_TTL_SECONDS });
-    return true;
   },
 
   /**

@@ -126,28 +126,6 @@ export default async function RootLayout({ children }: RootLayoutProps) {
         <link rel="preload" href="/worklets/smooth-corners.js" as="script" />
         <link rel="preload" href="/worklets/skeleton-shimmer.js" as="script" />
         <script src="/scripts/paint-worklets.js" defer />
-        {/* Speculation Rules API: Native Chromium 0ms instant prerender and prefetch */}
-        <script
-          type="speculationrules"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              prerender: [
-                {
-                  source: "list",
-                  urls: ["/photos", "/albums", "/map"],
-                  eagerness: "moderate",
-                },
-              ],
-              prefetch: [
-                {
-                  source: "list",
-                  urls: ["/photos", "/albums", "/map", "/archive", "/insights", "/comments"],
-                  eagerness: "conservative",
-                },
-              ],
-            }),
-          }}
-        />
       </head>
       <body>
         <PwaRegister />

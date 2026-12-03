@@ -76,7 +76,12 @@ const nextConfig: NextConfig = {
       // Prevent Adobe Flash / Acrobat cross-domain policy file inspection
       { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
       // Disable browser features not required by this app, while allowing geolocation for self (maps & analytics)
-      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), interest-cohort=(), browsing-topics=(), payment=(), usb=()' },
+      {
+        key: 'Permissions-Policy',
+        value: 'camera=(), microphone=(), geolocation=(self), interest-cohort=(), browsing-topics=(), payment=(), usb=(), accelerometer=(), autoplay=(), display-capture=(), encrypted-media=(), gyroscope=(), magnetometer=(), midi=(), serial=()',
+      },
+      // Advertise external Chromium Speculation Rules without inline dangerouslySetInnerHTML scripts
+      { key: 'Speculation-Rules', value: '"/scripts/speculation-rules.json"' },
       // Force HTTPS (only meaningful in production behind HTTPS)
       { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
       // HTTP/3 QUIC protocol advertisement and 0-RTT connection acceleration
@@ -95,10 +100,10 @@ const nextConfig: NextConfig = {
           "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://challenges.cloudflare.com https:",
           "media-src 'self' blob: https:",
           "font-src 'self' data:",
-          "worker-src 'self' blob:",
+          "worker-src 'self'",
           "child-src 'self' https://challenges.cloudflare.com",
           "manifest-src 'self'",
-          `connect-src 'self' https://challenges.cloudflare.com https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://get.geojs.io https://ipwho.is https://*.r2.cloudflarestorage.com https://*.amazonaws.com ${mediaGatewayHostname ? `https://${mediaGatewayHostname}` : ''} ${process.env.NODE_ENV !== 'production' ? 'ws: wss:' : ''}`.trim().replace(/\s+/g, ' '),
+          `connect-src 'self' https://challenges.cloudflare.com https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://*.r2.cloudflarestorage.com https://*.amazonaws.com ${mediaGatewayHostname ? `https://${mediaGatewayHostname}` : ''} ${process.env.NODE_ENV !== 'production' ? 'ws: wss:' : ''}`.trim().replace(/\s+/g, ' '),
           "frame-ancestors 'none'",
           "object-src 'none'",
           "base-uri 'self'",

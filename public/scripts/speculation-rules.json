@@ -1,0 +1,16 @@
+{
+  "prerender": [
+    {
+      "source": "list",
+      "urls": ["/photos", "/albums", "/map"],
+      "eagerness": "moderate"
+    }
+  ],
+  "prefetch": [
+    {
+      "source": "list",
+      "urls": ["/photos", "/albums", "/map", "/archive", "/insights", "/comments"],
+      "eagerness": "conservative"
+    }
+  ]
+}

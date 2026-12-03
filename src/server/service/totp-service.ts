@@ -20,7 +20,19 @@ interface TotpUserData {
   backupCodes?: string[]; // SHA-256 hashes of single-use recovery codes
 }
 
-// Generate single-use emergency recovery codes (formatted xxxx-xxxx)
+const BACKUP_CODE_HKDF_SALT = Buffer.from('naypict:totp-backup-salt:v2', 'utf8');
+const BACKUP_CODE_HKDF_INFO = Buffer.from('naypict:totp-backup-hmac:v2', 'utf8');
+
+function getBackupCodeHmacKey(): Buffer {
+  const master = process.env.TOTP_ENCRYPTION_KEY?.trim() || process.env.JWT_SECRET?.trim() || 'dev-totp-backup-fallback';
+  return Buffer.from(crypto.hkdfSync('sha256', Buffer.from(master, 'utf8'), BACKUP_CODE_HKDF_SALT, BACKUP_CODE_HKDF_INFO, 32));
+}
+
+function hashBackupCodeKeyed(cleanCode: string): string {
+  return crypto.createHmac('sha256', getBackupCodeHmacKey()).update(cleanCode).digest('hex');
+}
+
+// Generate single-use emergency recovery codes (formatted xxxx-xxxx) with keyed HMAC-SHA256 digests
 function generateEmergencyBackupCodes(count = 8): { plainCodes: string[]; hashedCodes: string[] } {
   const plainCodes: string[] = [];
   const hashedCodes: string[] = [];
@@ -28,7 +40,7 @@ function generateEmergencyBackupCodes(count = 8): { plainCodes: string[]; hashed
     const raw = crypto.randomBytes(4).toString('hex').toLowerCase();
     const formatted = `${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
     plainCodes.push(formatted);
-    hashedCodes.push(crypto.createHash('sha256').update(formatted).digest('hex'));
+    hashedCodes.push(hashBackupCodeKeyed(formatted));
   }
   return { plainCodes, hashedCodes };
 }
@@ -286,7 +298,7 @@ const totpService = {
     return true;
   },
 
-  // Verify and consume a single-use emergency backup code.
+  // Verify and consume a single-use emergency backup code (race-condition protected).
   async verifyAndConsumeBackupCode(userId: string, code: string): Promise<boolean> {
     const data = await this.getTotpData(userId);
     if (!data || !data.enabled || !data.backupCodes || data.backupCodes.length === 0) {
@@ -294,15 +306,20 @@ const totpService = {
     }
 
     const cleanCode = code.trim().toLowerCase();
-    const inputHashBuf = crypto.createHash('sha256').update(cleanCode).digest();
+    const keyedHashHex = hashBackupCodeKeyed(cleanCode);
+    const keyedHashBuf = Buffer.from(keyedHashHex, 'hex');
+    const legacyHashBuf = crypto.createHash('sha256').update(cleanCode).digest();
 
-    // Constant-time search across all stored backup hashes to eliminate timing side-channels
+    // Constant-time search supporting both v2 keyed HMAC-SHA256 digests and legacy plain SHA-256 digests
     let matchedIndex = -1;
     for (let i = 0; i < data.backupCodes.length; i++) {
       const storedHashHex = data.backupCodes[i];
       if (typeof storedHashHex === 'string' && storedHashHex.length === 64) {
         const storedHashBuf = Buffer.from(storedHashHex, 'hex');
-        if (storedHashBuf.length === inputHashBuf.length && crypto.timingSafeEqual(storedHashBuf, inputHashBuf)) {
+        if (
+          (storedHashBuf.length === keyedHashBuf.length && crypto.timingSafeEqual(storedHashBuf, keyedHashBuf)) ||
+          (storedHashBuf.length === legacyHashBuf.length && crypto.timingSafeEqual(storedHashBuf, legacyHashBuf))
+        ) {
           matchedIndex = i;
         }
       }
@@ -311,6 +328,13 @@ const totpService = {
     if (matchedIndex === -1) {
       return false;
     }
+
+    // Prevent concurrent double-consumption race conditions for the same recovery code
+    const consumeGuardKey = `totp_backup_consumed_${userId}_${keyedHashHex}`;
+    if (await cache.get(consumeGuardKey)) {
+      return false;
+    }
+    await cache.set(consumeGuardKey, true, { ttl: 300 });
 
     // Single-use: remove matched code from user's remaining list
     const remainingCodes = [...data.backupCodes];
