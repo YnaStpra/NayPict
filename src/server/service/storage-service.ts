@@ -419,6 +419,8 @@ const storageService = {
   async refreshStorageCache(): Promise<void> {
     l1StorageCache = null;
     await cache.delete(STORAGE_LIST_CACHE_KEY);
+    const { clearS3ClientCache } = await import('@/server/storage/s3-storage');
+    clearS3ClientCache();
   }
 }
 

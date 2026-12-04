@@ -7,6 +7,7 @@ import { AUTH_CACHE_KEY } from '@/server/const/cache';
 import { AUTH_CACHE_TTL } from '@/server/const/global';
 import { type AuthInfo, type SessionMeta } from '@/server/entity/vo/auth';
 import { type ActiveSessionVo } from '@/server/entity/vo/session';
+import { UserStatusEnum } from '@/server/enums/user-enum';
 import { parseUserAgent } from '@/server/lib/user-agent';
 
 // This module manages user sessions, device activity tracking, and multi-device revocation.
@@ -39,7 +40,7 @@ const sessionService = {
   async persistRevokedUuids(userId: string, uuids: string[]): Promise<void> {
     try {
       const revokedKey = `revoked_uuids_${userId}`;
-      const val = JSON.stringify(uuids.slice(-50));
+      const val = JSON.stringify(uuids.slice(-100));
       await orm
         .insert(settingTab)
         .values({ key: revokedKey, value: val })
@@ -182,6 +183,107 @@ const sessionService = {
       }
       await cache.set(AUTH_CACHE_KEY + userId, authInfo, { ttl: AUTH_CACHE_TTL });
     }
+  },
+
+  /**
+   * Resolve and validate session auth from cache or DB while preserving multi-device UUIDs on cold-cache recovery.
+   */
+  async resolveValidatedSession(
+    userId: string | null,
+    uuid: string | null,
+    tokenVersion: number,
+    options?: {
+      skipDbFallback?: boolean;
+      idleTimeoutMs?: number;
+      loadUser?: (id: string) => Promise<{
+        userId: string;
+        username: string;
+        avatar: string;
+        type: number;
+        status?: number;
+        tokenVersion?: number;
+      } | null>;
+    }
+  ): Promise<{ authInfo: AuthInfo | null; userDisabled: boolean }> {
+    if (!userId || !uuid) {
+      return { authInfo: null, userDisabled: false };
+    }
+
+    let authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
+
+    const needsColdRehydrate = !authInfo;
+    const needsMultiDeviceMerge = Boolean(
+      authInfo &&
+      authInfo.rehydrated &&
+      authInfo.status !== UserStatusEnum.DISABLE &&
+      (authInfo.tokenVersion ?? 1) === tokenVersion &&
+      !authInfo.uuidList.includes(uuid)
+    );
+
+    if ((needsColdRehydrate || needsMultiDeviceMerge) && !options?.skipDbFallback) {
+      const fetchUser =
+        options?.loadUser ??
+        (async (id: string) => (await import('@/server/service/user-service')).userService.getById(id));
+      const user = await fetchUser(userId);
+
+      if (!user) {
+        return { authInfo: null, userDisabled: false };
+      }
+      if (user.status === UserStatusEnum.DISABLE) {
+        return { authInfo: null, userDisabled: true };
+      }
+
+      const dbTokenVersion = user.tokenVersion ?? 1;
+      if (dbTokenVersion !== tokenVersion) {
+        return { authInfo: null, userDisabled: false };
+      }
+
+      const revokedUuids = await this.getRevokedUuids(userId);
+      if (revokedUuids.includes(uuid)) {
+        return { authInfo: null, userDisabled: false };
+      }
+
+      const mergedUuids = Array.from(
+        new Set([...(authInfo?.tokenVersion === dbTokenVersion ? authInfo.uuidList : []), uuid])
+      ).slice(-10);
+
+      authInfo = {
+        userId: user.userId,
+        username: user.username,
+        avatar: user.avatar,
+        type: user.type,
+        status: user.status,
+        tokenVersion: dbTokenVersion,
+        uuidList: mergedUuids,
+        sessions: authInfo?.tokenVersion === dbTokenVersion ? authInfo.sessions : undefined,
+        rehydrated: true,
+      };
+      await cache.set(AUTH_CACHE_KEY + userId, authInfo, { ttl: AUTH_CACHE_TTL }).catch(() => {});
+    }
+
+    const cachedTokenVersion = authInfo?.tokenVersion ?? 1;
+    if (
+      !authInfo ||
+      authInfo.status === UserStatusEnum.DISABLE ||
+      cachedTokenVersion !== tokenVersion ||
+      !authInfo.uuidList.includes(uuid)
+    ) {
+      return {
+        authInfo: null,
+        userDisabled: authInfo?.status === UserStatusEnum.DISABLE,
+      };
+    }
+
+    const idleTimeoutMs = options?.idleTimeoutMs ?? (Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (24 * 60 * 60 * 1000));
+    if (authInfo.sessions && authInfo.sessions.length > 0) {
+      const activeSession = authInfo.sessions.find((s) => s.uuid === uuid);
+      if (activeSession?.lastActive && (Date.now() - activeSession.lastActive > idleTimeoutMs)) {
+        this.revokeSession(authInfo.userId, uuid).catch(() => {});
+        return { authInfo: null, userDisabled: false };
+      }
+    }
+
+    return { authInfo, userDisabled: false };
   },
 };
 

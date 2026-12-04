@@ -21,6 +21,8 @@ interface AuthInfo {
   uuidList: string[]
   // Detailed metadata for active client devices and sessions.
   sessions?: SessionMeta[]
+  // True when reconstructed on cache miss so other non-revoked devices can merge in without eviction.
+  rehydrated?: boolean
 }
 
 export type { AuthInfo }

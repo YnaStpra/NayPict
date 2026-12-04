@@ -151,6 +151,15 @@ const settingService = {
     return cachedSetting?.hidePublicGps === SettingHideGpsEnum.ENABLE;
   },
 
+  // Authoritative async check that warms settings from DB on cold starts before evaluating hidePublicGps.
+  async resolveIsPublicGpsHidden(): Promise<boolean> {
+    if (process.env.HIDE_PUBLIC_GPS === 'true') {
+      return true;
+    }
+    const setting = await this.get();
+    return setting.hidePublicGps === SettingHideGpsEnum.ENABLE;
+  },
+
   // Read admin-selected priority photo IDs for the public landing page infinite gallery (max 10).
   async getLandingPriorityPhotoIds(): Promise<string[]> {
     if (cachedLandingPriorityIds && Date.now() - lastLandingPriorityFetch < SETTING_CACHE_TTL) {

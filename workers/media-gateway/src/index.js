@@ -21,12 +21,12 @@ function resolveAllowedOrigin(appUrl) {
   }
 }
 
-// Check if an HTTP origin belongs to NayPict or approved environments.
-function isOriginAllowed(origin, allowedOrigin, env) {
-  if (!origin) return true
-  if (origin === allowedOrigin) return true
+// Check if an HTTP Origin or Referer URL belongs to an approved domain.
+function isTrustedUrlDomain(urlString, allowedOrigin, env) {
+  if (!urlString) return true
+  if (urlString === allowedOrigin) return true
   try {
-    const parsed = new URL(origin)
+    const parsed = new URL(urlString)
     const host = parsed.hostname.toLowerCase()
     if (host === "localhost" || host === "127.0.0.1") return true
 
@@ -37,37 +37,20 @@ function isOriginAllowed(origin, allowedOrigin, env) {
       } catch {}
     }
 
-    const envDomains = env?.ALLOWED_DOMAINS ? String(env.ALLOWED_DOMAINS).split(",").map((d) => d.trim().toLowerCase()) : []
+    const envDomains = env?.ALLOWED_DOMAINS ? String(env.ALLOWED_DOMAINS).split(",").map((d) => d.trim().toLowerCase()).filter(Boolean) : []
     if (envDomains.some((d) => host === d || host.endsWith(`.${d}`))) return true
-
-    // Legacy fallback
-    if (host === "naypict.my.id" || host.endsWith(".naypict.my.id")) return true
   } catch {}
   return false
 }
 
-// Check if an HTTP referer belongs to NayPict or approved environments (Anti-Hotlinking).
+// Check if an HTTP origin belongs to approved environments.
+function isOriginAllowed(origin, allowedOrigin, env) {
+  return isTrustedUrlDomain(origin, allowedOrigin, env)
+}
+
+// Check if an HTTP referer belongs to approved environments (Anti-Hotlinking).
 function isRefererAllowed(referer, allowedOrigin, env) {
-  if (!referer) return true
-  try {
-    const parsed = new URL(referer)
-    const host = parsed.hostname.toLowerCase()
-    if (host === "localhost" || host === "127.0.0.1") return true
-
-    if (allowedOrigin) {
-      try {
-        const allowedHost = new URL(allowedOrigin).hostname.toLowerCase()
-        if (host === allowedHost || host.endsWith(`.${allowedHost}`)) return true
-      } catch {}
-    }
-
-    const envDomains = env?.ALLOWED_DOMAINS ? String(env.ALLOWED_DOMAINS).split(",").map((d) => d.trim().toLowerCase()) : []
-    if (envDomains.some((d) => host === d || host.endsWith(`.${d}`))) return true
-
-    // Legacy fallback
-    if (host === "naypict.my.id" || host.endsWith(".naypict.my.id")) return true
-  } catch {}
-  return false
+  return isTrustedUrlDomain(referer, allowedOrigin, env)
 }
 
 

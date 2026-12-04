@@ -19,6 +19,7 @@ import { albumService } from '@/server/service/album-service';
 import { photoService } from '@/server/service/photo-service';
 import { sessionService } from '@/server/service/session-service';
 import { sudoService } from '@/server/service/sudo-service';
+import { storageService } from '@/server/service/storage-service';
 import { storage } from '@/server/storage/storage';
 
 // This module handles user data query and writing related services.
@@ -158,6 +159,12 @@ const userService = {
       throw new BizError('user.avatarInvalid');
     }
 
+    const storages = await storageService.getStorageList();
+    const targetStorageId = storages[0]?.storageId;
+    if (!targetStorageId) {
+      throw new BizError('storage.configRequired');
+    }
+
     const [user] = await orm
       .select({
         userId: userTab.userId,
@@ -170,7 +177,9 @@ const userService = {
       .limit(1);
 
     if (user?.avatar) {
-      await storage.delete(`profile/${user.avatar}`, 'local');
+      await Promise.all(
+        storages.map((st) => storage.delete(`profile/${user.avatar}`, st.storageId).catch(() => {}))
+      );
     }
 
     const avatarKey = `${createId()}.webp`;
@@ -179,7 +188,7 @@ const userService = {
       key: `profile/${avatarKey}`,
       body: avatarBuffer,
       type: 'image/webp',
-    }], 'local');
+    }], targetStorageId);
 
     await orm.update(userTab)
       .set({
@@ -203,7 +212,13 @@ const userService = {
     }
 
     try {
-      return await storage.get(`profile/${cleanKey}`, 'local');
+      const storages = await storageService.getStorageList();
+      for (const st of storages) {
+        try {
+          return await storage.get(`profile/${cleanKey}`, st.storageId);
+        } catch {}
+      }
+      return null;
     } catch {
       return null;
     }
@@ -572,7 +587,10 @@ const userService = {
     }
 
     if (user?.avatar) {
-      await storage.delete(`profile/${user.avatar}`, 'local');
+      const storages = await storageService.getStorageList().catch(() => []);
+      await Promise.all(
+        storages.map((st) => storage.delete(`profile/${user.avatar}`, st.storageId).catch(() => {}))
+      );
     }
 
     await photoService.recycleByUserId(deleteUserId);

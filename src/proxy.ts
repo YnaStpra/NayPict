@@ -1,11 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { TOKEN_COOKIE_NAME } from '@/server/const/global';
-import { AUTH_CACHE_KEY } from '@/server/const/cache';
 import { getLoginInfo } from '@/lib/cookie';
-import { UserStatusEnum, UserTypeEnum } from '@/server/enums/user-enum';
+import { UserTypeEnum } from '@/server/enums/user-enum';
 import { type AuthInfo } from '@/server/entity/vo/auth';
-import { cache } from '@/server/infra/cache';
-import { userService } from '@/server/service/user-service';
 import { sessionService } from '@/server/service/session-service';
 
 // This module proxy page routing, Jump to login page when not logged in.
@@ -131,93 +128,29 @@ export async function proxy(req: NextRequest) {
     return safeLoginRedirect(req);
   }
 
-  // Confirm current session from cache uuid still valid.
+  // Confirm current session from cache/DB without evicting sibling device sessions.
   let authInfo: AuthInfo | null = null;
   try {
-    authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
+    const isPublic = isPublicPath(pathname);
+    const resolved = await sessionService.resolveValidatedSession(userId, uuid, tokenVersion, {
+      skipDbFallback: isPublic,
+    });
+    authInfo = resolved.authInfo;
+
+    if (!authInfo && isPublic && !resolved.userDisabled) {
+      void sessionService.resolveValidatedSession(userId, uuid, tokenVersion).catch(() => {});
+      return NextResponse.next();
+    }
   } catch (err) {
-    console.error('Proxy cache get error:', err);
+    console.error('Proxy session resolution error:', err);
   }
 
   if (!authInfo) {
-    // Fast-path: public browsing routes never stall on cold-start database queries
-    if (isPublicPath(pathname)) {
-      void (async () => {
-        try {
-          const user = await userService.getById(userId);
-          if (user && user.status !== UserStatusEnum.DISABLE) {
-            const revokedUuids = await sessionService.getRevokedUuids(userId);
-            if (!revokedUuids.includes(uuid)) {
-              await cache.set(AUTH_CACHE_KEY + userId, {
-                userId: user.userId,
-                username: user.username,
-                avatar: user.avatar,
-                type: user.type,
-                status: user.status,
-                tokenVersion,
-                uuidList: [uuid],
-              }).catch(() => {});
-            }
-          }
-        } catch {}
-      })();
-      return NextResponse.next();
-    }
-
-    try {
-      const user = await userService.getById(userId);
-      if (user) {
-        if (user.status === UserStatusEnum.DISABLE) {
-          if (isPublicPath(pathname)) {
-            return clearLoginCookies(NextResponse.next());
-          }
-          return safeLoginRedirect(req);
-        }
-
-        const revokedUuids = await sessionService.getRevokedUuids(userId);
-        if (revokedUuids.includes(uuid)) {
-          if (isPublicPath(pathname)) {
-            return clearLoginCookies(NextResponse.next());
-          }
-          return safeLoginRedirect(req);
-        }
-
-        authInfo = {
-          userId: user.userId,
-          username: user.username,
-          avatar: user.avatar,
-          type: user.type,
-          status: user.status,
-          tokenVersion,
-          uuidList: [uuid],
-        };
-        await cache.set(AUTH_CACHE_KEY + userId, authInfo).catch(() => {});
-      }
-    } catch (err) {
-      console.error('Proxy DB fallback get error:', err);
-    }
-  }
-
-  const cachedTokenVersion = authInfo?.tokenVersion ?? 1;
-  if (!authInfo || authInfo.status === UserStatusEnum.DISABLE || cachedTokenVersion !== tokenVersion || !authInfo.uuidList.includes(uuid)) {
     if (isPublicPath(pathname)) {
       return clearLoginCookies(NextResponse.next());
     }
 
     return safeLoginRedirect(req);
-  }
-
-  // Verify session inactivity timeout (idle timeout defense, default 24 hours)
-  const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (24 * 60 * 60 * 1000);
-  if (authInfo.sessions && authInfo.sessions.length > 0) {
-    const activeSession = authInfo.sessions.find((s) => s.uuid === uuid);
-    if (activeSession?.lastActive && (Date.now() - activeSession.lastActive > SESSION_IDLE_TIMEOUT_MS)) {
-      sessionService.revokeSession(authInfo.userId, uuid).catch(() => {});
-      if (isPublicPath(pathname)) {
-        return clearLoginCookies(NextResponse.next());
-      }
-      return safeLoginRedirect(req);
-    }
   }
 
   if (isSystemPath(pathname)) {

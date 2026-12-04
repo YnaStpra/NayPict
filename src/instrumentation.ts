@@ -44,8 +44,8 @@ export async function register() {
   const { userService } = await import('@/server/service/user-service');
   await userService.init();
 
-  // 4. Background cron tasks are only started when NOT running on serverless Vercel.
-  if (!process.env.VERCEL) {
+  // 4. Background cron tasks are only started on one dedicated non-serverless instance.
+  if (!process.env.VERCEL && process.env.ENABLE_CRON !== 'false') {
     const { startTasks } = await import('@/server/task');
     startTasks();
   }

@@ -51,25 +51,26 @@ export async function verifyTurnstileToken(token: string, remoteIp?: string): Pr
 
     // Verify token was solved on an authorized domain to prevent cross-domain token replay
     if (process.env.NODE_ENV === 'production' && outcome.hostname) {
-      const allowedHosts = ['naypict.my.id', 'www.naypict.my.id'];
-      if (process.env.APP_URL) {
+      const allowedHosts: string[] = [];
+      const addHost = (raw?: string) => {
+        if (!raw?.trim()) return;
         try {
-          allowedHosts.push(new URL(process.env.APP_URL).hostname.toLowerCase());
+          allowedHosts.push(new URL(raw.includes('://') ? raw.trim() : `https://${raw.trim()}`).hostname.toLowerCase());
         } catch {}
-      }
-      if (process.env.NEXT_PUBLIC_APP_URL) {
-        try {
-          allowedHosts.push(new URL(process.env.NEXT_PUBLIC_APP_URL).hostname.toLowerCase());
-        } catch {}
+      };
+      addHost(process.env.APP_URL);
+      addHost(process.env.NEXT_PUBLIC_APP_URL);
+      addHost(process.env.NEXT_PUBLIC_SITE_URL);
+      addHost(process.env.VERCEL_URL);
+      addHost(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+      if (process.env.ALLOWED_DOMAINS) {
+        process.env.ALLOWED_DOMAINS.split(',').forEach((d) => addHost(d));
       }
 
       const host = outcome.hostname.toLowerCase();
       const isHostAllowed =
-        allowedHosts.includes(host) ||
-        host.endsWith('.naypict.my.id') ||
-        host === 'naypict.vercel.app' ||
-        /^naypict[a-z0-9-]*\.vercel\.app$/i.test(host) ||
-        (process.env.VERCEL_URL ? host === process.env.VERCEL_URL.toLowerCase() : false);
+        allowedHosts.length === 0 ||
+        allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
 
       if (!isHostAllowed) {
         console.warn(`[TURNSTILE REJECTED] Hostname mismatch: solved on "${outcome.hostname}"`);

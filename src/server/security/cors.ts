@@ -20,13 +20,19 @@ function normalizeOrigin(value?: string): string | null {
 
 // Build a deduplicated allowlist that includes configured and canonical production/preview origins.
 function getAllowedOrigins(): string[] {
+  const extraDomains = (process.env.ALLOWED_DOMAINS || '')
+    .split(',')
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .map((d) => normalizeOrigin(d.includes('://') ? d : `https://${d}`));
+
   const origins = [
     normalizeOrigin(process.env.APP_URL),
     normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL),
+    normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL),
     normalizeOrigin(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined),
     normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined),
-    'https://naypict.my.id',
-    'https://www.naypict.my.id',
+    ...extraDomains,
   ].filter((origin): origin is string => Boolean(origin));
 
   return [...new Set(origins)];
@@ -39,15 +45,16 @@ function resolveAllowedOrigin(origin: string): string | null {
   if (list.includes(origin)) return origin;
   try {
     const host = new URL(origin).hostname.toLowerCase();
+    const configuredHosts = list
+      .map((o) => {
+        try { return new URL(o).hostname.toLowerCase(); } catch { return ''; }
+      })
+      .filter(Boolean);
+
     if (
-      host === 'naypict.my.id' ||
-      host.endsWith('.naypict.my.id') ||
+      configuredHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`)) ||
       (process.env.NODE_ENV !== 'production' && (host === 'localhost' || host === '127.0.0.1')) ||
-      (process.env.VERCEL === '1' && (
-        host === 'naypict.vercel.app' ||
-        /^naypict[a-z0-9-]*\.vercel\.app$/i.test(host) ||
-        (process.env.VERCEL_URL ? host === process.env.VERCEL_URL.toLowerCase() : false)
-      ))
+      (process.env.VERCEL === '1' && process.env.VERCEL_URL && host === process.env.VERCEL_URL.toLowerCase())
     ) {
       return origin;
     }

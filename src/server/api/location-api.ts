@@ -20,8 +20,8 @@ export function registerLocationApi(app: Hono<HonoEnv>) {
       throw new BizError('location.rateLimited', 429);
     }
 
-    // Security: Enforce public GPS privacy policy when hidePublicGps is enabled
-    if (settingService.isPublicGpsHidden()) {
+    // Security: Enforce public GPS privacy policy when hidePublicGps is enabled (cold-start safe)
+    if (await settingService.resolveIsPublicGpsHidden()) {
       const isAdmin = await checkIsAdmin(c);
       if (!isAdmin) {
         return c.json(result.ok({ address: '', latitude: 0, longitude: 0, mapsUrl: '' }));

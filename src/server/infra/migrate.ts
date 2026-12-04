@@ -68,6 +68,15 @@ export async function migrate(): Promise<void> {
         ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "is_pinned" integer DEFAULT 0 NOT NULL;
       `;
       await sql`
+        ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "visitor_id" text DEFAULT '';
+      `;
+      await sql`
+        ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "session_id" text DEFAULT '';
+      `;
+      await sql`
+        ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "ip" text DEFAULT '';
+      `;
+      await sql`
         ALTER TABLE "comment" ALTER COLUMN "create_time" TYPE timestamptz;
       `;
       await sql`
@@ -78,6 +87,12 @@ export async function migrate(): Promise<void> {
       `;
       await sql`
         CREATE INDEX IF NOT EXISTS "comment_pinned_idx" ON "comment" ("photo_id", "is_pinned");
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS "idx_comment_session_id" ON "comment" ("session_id");
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS "idx_comment_visitor_id" ON "comment" ("visitor_id");
       `;
     } catch (commentErr) {
       console.warn('[MIGRATE] Error ensuring comment table:', commentErr);
@@ -137,6 +152,9 @@ export async function migrate(): Promise<void> {
       `;
       await sql`
         CREATE INDEX IF NOT EXISTS "photo_view_type_time_idx" ON "photo_view" ("type", "viewed_at");
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS "photo_view_dedup_idx" ON "photo_view" ("photo_id", "visitor_id", "type", "viewed_at");
       `;
       await sql`
         CREATE INDEX IF NOT EXISTS "photo_view_dedup_idx" ON "photo_view" ("photo_id", "visitor_id", "type", "viewed_at");

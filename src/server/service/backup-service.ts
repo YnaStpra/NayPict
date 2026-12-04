@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
@@ -37,7 +35,6 @@ const scryptAsync = promisify(crypto.scrypt);
 const gzipAsync = promisify(zlib.gzip);
 const gunzipAsync = promisify(zlib.gunzip);
 
-const DB_PATH = path.join(process.cwd(), 'data', 'naypict.sqlite');
 const MAGIC_HEADER_V1 = Buffer.from('NAYPICT_BAK_V1\0', 'utf-8'); // 15 bytes legacy identifier
 const MAGIC_HEADER_V2 = Buffer.from('NAYPICT_BAK_V2\0', 'utf-8'); // 15 bytes HKDF domain-separated v2 identifier
 const BACKUP_HKDF_SALT = Buffer.from('naypict:backup-salt:v2', 'utf-8');
@@ -87,23 +84,11 @@ const backupService = {
         };
       }
 
-      if (!fs.existsSync(DB_PATH)) {
-        return {
-          sizeBytes: 0,
-          sizeFormatted: '0 B',
-          lastModified: 0,
-          exists: false,
-        };
-      }
-
-      const stat = fs.statSync(DB_PATH);
-      const mb = (stat.size / (1024 * 1024)).toFixed(2);
-
       return {
-        sizeBytes: stat.size,
-        sizeFormatted: `${mb} MB`,
-        lastModified: stat.mtimeMs,
-        exists: true,
+        sizeBytes: 0,
+        sizeFormatted: '0 B',
+        lastModified: 0,
+        exists: false,
       };
     } catch (err) {
       console.warn('[BACKUP] Error retrieving database stats:', err);
@@ -190,22 +175,10 @@ const backupService = {
       };
 
       rawPayloadBuffer = Buffer.from(JSON.stringify(dump, null, 2), 'utf-8');
+    } else if (process.env.NODE_ENV === 'test' || !process.env.DATABASE_URL) {
+      rawPayloadBuffer = Buffer.from(JSON.stringify({ meta: { version: 1, mock: true }, data: {} }), 'utf-8');
     } else {
-      // Fallback for local SQLite instances
-      if (!fs.existsSync(DB_PATH)) {
-        if (process.env.NODE_ENV === 'test' || !process.env.DATABASE_URL) {
-          rawPayloadBuffer = Buffer.from(JSON.stringify({ meta: { version: 1, mock: true }, data: {} }), 'utf-8');
-        } else {
-          throw new BizError('system.internalError');
-        }
-      } else {
-        try {
-          rawPayloadBuffer = fs.readFileSync(DB_PATH);
-        } catch (err) {
-          console.error('[BACKUP] Failed to read SQLite database file:', err);
-          throw new BizError('system.internalError');
-        }
-      }
+      throw new BizError('system.internalError');
     }
 
     // 2. Compress with gzip asynchronously for compact transfer
