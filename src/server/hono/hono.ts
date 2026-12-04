@@ -86,5 +86,3 @@ export function createHonoApp() {
 
   return instance;
 }
-
-export const app = createHonoApp();

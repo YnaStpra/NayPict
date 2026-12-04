@@ -19,14 +19,13 @@ function getAllowedHosts(): Set<string> {
   addHost(process.env.NEXT_PUBLIC_SITE_URL);
   addHost(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
   addHost(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined);
-  allowed.add('naypict.my.id');
-  allowed.add('www.naypict.my.id');
-  allowed.add('naypict.vercel.app');
   allowed.add('localhost');
   allowed.add('127.0.0.1');
 
   // Add custom whitelisted hotlink domains from env (comma-separated)
-  const envAllowed = process.env.ALLOWED_HOTLINK_DOMAINS;
+  const envAllowed = [process.env.ALLOWED_HOTLINK_DOMAINS, process.env.ALLOWED_DOMAINS]
+    .filter(Boolean)
+    .join(',');
   if (envAllowed) {
     envAllowed.split(',').forEach((d) => addHost(d));
   }

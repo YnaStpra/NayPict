@@ -161,68 +161,17 @@ async function resolveValidatedAuth(rawCookie: string | null): Promise<{
     return { authInfo: null, uuid: null, userDisabled: false, hasToken: false };
   }
 
-  // Read login information from cache, and fallback to DB for serverless lambda instances.
-  let authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
-
-  if (!authInfo) {
-    const user = await userService.getById(userId);
-    if (user) {
-      // Security: Reject disabled user accounts immediately
-      if (user.status === UserStatusEnum.DISABLE) {
-        return { authInfo: null, uuid, userDisabled: true, hasToken: true };
-      }
-
-      // Security: Authoritative tokenVersion check from DB to prevent resurrection of invalidated tokens on cache cold-starts
-      const dbTokenVersion = user.tokenVersion ?? 1;
-      if (dbTokenVersion !== tokenVersion) {
-        return { authInfo: null, uuid, userDisabled: false, hasToken: true };
-      }
-
-      // Check persistent revoked UUIDs from database to prevent session resurrection
-      const revokedUuids = await sessionService.getRevokedUuids(userId);
-      if (revokedUuids.includes(uuid)) {
-        return { authInfo: null, uuid, userDisabled: false, hasToken: true };
-      }
-
-      authInfo = {
-        userId: user.userId,
-        username: user.username,
-        avatar: user.avatar,
-        type: user.type,
-        status: user.status,
-        tokenVersion: dbTokenVersion,
-        uuidList: [uuid],
-      };
-      await cache.set(AUTH_CACHE_KEY + userId, authInfo);
+  const { authInfo, userDisabled } = await sessionService.resolveValidatedSession(
+    userId,
+    uuid,
+    tokenVersion,
+    {
+      idleTimeoutMs: Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (24 * 60 * 60 * 1000),
+      loadUser: (id) => userService.getById(id),
     }
-  }
+  );
 
-  const cachedTokenVersion = authInfo?.tokenVersion ?? 1;
-  if (
-    !authInfo
-    || authInfo.status === UserStatusEnum.DISABLE
-    || cachedTokenVersion !== tokenVersion
-    || !authInfo.uuidList.includes(uuid)
-  ) {
-    return {
-      authInfo: null,
-      uuid,
-      userDisabled: authInfo?.status === UserStatusEnum.DISABLE,
-      hasToken: true,
-    };
-  }
-
-  // Verify session inactivity timeout (idle timeout defense, default 24 hours)
-  const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (24 * 60 * 60 * 1000);
-  if (authInfo.sessions && authInfo.sessions.length > 0) {
-    const activeSession = authInfo.sessions.find((s) => s.uuid === uuid);
-    if (activeSession?.lastActive && (Date.now() - activeSession.lastActive > SESSION_IDLE_TIMEOUT_MS)) {
-      sessionService.revokeSession(authInfo.userId, uuid).catch(() => {});
-      return { authInfo: null, uuid, userDisabled: false, hasToken: true };
-    }
-  }
-
-  return { authInfo, uuid, userDisabled: false, hasToken: true };
+  return { authInfo, uuid, userDisabled, hasToken: true };
 }
 
 // Verify whether the current request belongs to an active, unrevoked Admin session.

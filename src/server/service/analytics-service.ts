@@ -34,84 +34,6 @@ import { sanitizeGeoRecord } from '@/server/lib/geo-normalizer';
 // Live activity threshold in minutes for considering a visitor currently online.
 const LIVE_THRESHOLD_MINUTES = 5;
 
-let tablesEnsured = false;
-let ensureTablesPromise: Promise<void> | null = null;
-
-// Ensure visitor_session and visitor_activity tables exist before any analytics operations.
-async function ensureAnalyticsTables(): Promise<void> {
-  if (tablesEnsured || !process.env.DATABASE_URL) return;
-  if (ensureTablesPromise) {
-    return ensureTablesPromise;
-  }
-
-  ensureTablesPromise = (async () => {
-    try {
-      const rawSql = neon(process.env.DATABASE_URL!);
-      await rawSql`
-        CREATE TABLE IF NOT EXISTS "visitor_session" (
-          "id" text PRIMARY KEY NOT NULL,
-          "visitor_id" text NOT NULL,
-          "ip" text DEFAULT '' NOT NULL,
-          "country" text DEFAULT '' NOT NULL,
-          "city" text DEFAULT '' NOT NULL,
-          "region" text DEFAULT '' NOT NULL,
-          "browser" text DEFAULT '' NOT NULL,
-          "browser_version" text DEFAULT '' NOT NULL,
-          "os" text DEFAULT '' NOT NULL,
-          "device" text DEFAULT 'Desktop' NOT NULL,
-          "referrer" text DEFAULT 'Direct' NOT NULL,
-          "landing_path" text DEFAULT '/' NOT NULL,
-          "started_at" timestamptz DEFAULT now() NOT NULL,
-          "last_active_at" timestamptz DEFAULT now() NOT NULL,
-          "duration_seconds" integer DEFAULT 0 NOT NULL,
-          "media_count" integer DEFAULT 0 NOT NULL,
-          "is_admin" integer DEFAULT 0 NOT NULL,
-          "user_lat" text DEFAULT '' NOT NULL,
-          "user_lng" text DEFAULT '' NOT NULL,
-          "user_location_name" text DEFAULT '' NOT NULL
-        );
-      `;
-      await rawSql`CREATE INDEX IF NOT EXISTS "visitor_session_started_at_idx" ON "visitor_session" ("started_at");`;
-      await rawSql`CREATE INDEX IF NOT EXISTS "visitor_session_last_active_idx" ON "visitor_session" ("last_active_at");`;
-      await rawSql`CREATE INDEX IF NOT EXISTS "visitor_session_visitor_id_idx" ON "visitor_session" ("visitor_id");`;
-      await rawSql`CREATE INDEX IF NOT EXISTS "visitor_session_ip_idx" ON "visitor_session" ("ip");`;
-
-      await rawSql`ALTER TABLE "visitor_session" ADD COLUMN IF NOT EXISTS "user_lat" text DEFAULT '';`;
-      await rawSql`ALTER TABLE "visitor_session" ADD COLUMN IF NOT EXISTS "user_lng" text DEFAULT '';`;
-      await rawSql`ALTER TABLE "visitor_session" ADD COLUMN IF NOT EXISTS "user_location_name" text DEFAULT '';`;
-
-      await rawSql`
-        CREATE TABLE IF NOT EXISTS "visitor_activity" (
-          "id" text PRIMARY KEY NOT NULL,
-          "session_id" text NOT NULL REFERENCES "visitor_session"("id") ON DELETE CASCADE,
-          "photo_id" text NOT NULL REFERENCES "photo"("photo_id") ON DELETE CASCADE,
-          "action" text DEFAULT 'view' NOT NULL,
-          "created_at" timestamptz DEFAULT now() NOT NULL
-        );
-      `;
-      await rawSql`CREATE INDEX IF NOT EXISTS "visitor_activity_session_id_idx" ON "visitor_activity" ("session_id");`;
-      await rawSql`CREATE INDEX IF NOT EXISTS "visitor_activity_photo_id_idx" ON "visitor_activity" ("photo_id");`;
-
-      // Ensure comment table has visitor tracking columns for session inspection
-      try {
-        await rawSql`ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "visitor_id" text DEFAULT '';`;
-        await rawSql`ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "session_id" text DEFAULT '';`;
-        await rawSql`ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "ip" text DEFAULT '';`;
-        await rawSql`CREATE INDEX IF NOT EXISTS "idx_comment_session_id" ON "comment" ("session_id");`;
-        await rawSql`CREATE INDEX IF NOT EXISTS "idx_comment_visitor_id" ON "comment" ("visitor_id");`;
-      } catch {}
-
-      tablesEnsured = true;
-    } catch (err) {
-      console.warn('[ANALYTICS] Failed to ensure analytics tables:', err);
-    } finally {
-      ensureTablesPromise = null;
-    }
-  })();
-
-  return ensureTablesPromise;
-}
-
 // Safely convert date string or Date object into standard UTC ISO string ending with Z
 function toIsoString(dateInput: string | Date | null | undefined): string {
   return toUtcIsoString(dateInput) || new Date().toISOString();
@@ -127,7 +49,6 @@ const analyticsService = {
     params: InitVisitorSessionBo,
     meta: { ip: string; country: string; city: string; region: string; isAdmin: boolean }
   ): Promise<{ sessionId: string }> {
-    await ensureAnalyticsTables();
     const sessionId = createId();
 
     const cleanIp = (meta.ip || 'Unknown').split(',')[0].trim();
@@ -219,7 +140,9 @@ const analyticsService = {
     const now = Date.now();
     const cached = sessionHeartbeatCache.get(sid);
 
-    if (cached) {
+    if (cached && now - cached.lastDbUpdate > 3600_000) {
+      sessionHeartbeatCache.delete(sid);
+    } else if (cached) {
       if (cached.visitorId !== visitorId) {
         return false;
       }
@@ -385,7 +308,6 @@ const analyticsService = {
 
   // Compute aggregate overview metrics, top devices, browsers, and country distributions.
   async getOverview(): Promise<AnalyticsOverviewVo> {
-    await ensureAnalyticsTables();
     const liveThresholdIso = new Date(Date.now() - LIVE_THRESHOLD_MINUTES * 60 * 1000).toISOString();
 
     // Consolidate overview metrics and distributions into parallel single-roundtrip queries
@@ -470,7 +392,6 @@ const analyticsService = {
 
   // Query paginated list of visitor sessions with optional filtering.
   async getSessions(params: VisitorSessionsQueryBo): Promise<VisitorSessionsListVo> {
-    await ensureAnalyticsTables();
     const page = Math.max(1, params.page || 1);
 
     const pageSize = Math.max(1, Math.min(params.pageSize || 20, 100));
@@ -578,7 +499,6 @@ const analyticsService = {
 
   // Inspect specific visitor session and retrieve chronological media view activity.
   async getSessionDetail(sessionId: string): Promise<VisitorSessionDetailVo | null> {
-    await ensureAnalyticsTables();
     const [session] = await readOrm
       .select()
       .from(visitorSessionTab)
@@ -764,7 +684,6 @@ const analyticsService = {
 
   // Prune visitor sessions and activities older than retention period (default 90 days).
   async cleanStaleSessions(retentionDays = 90): Promise<void> {
-    await ensureAnalyticsTables();
     const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
     try {
       await orm.delete(visitorActivityTab).where(sql`${visitorActivityTab.createdAt} < ${cutoff}`);

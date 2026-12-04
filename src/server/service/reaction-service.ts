@@ -17,7 +17,6 @@ import { toMediaUrl, toProxyMediaUrl } from '@/lib/url';
 import { type PhotoReactionAddBo, type ReactionType } from '@/server/entity/bo/reaction';
 import { type PhotoReactionsVo, type ReactionTotalsVo, type UserReactionsVo } from '@/server/entity/vo/reaction';
 import { type InsightsTopReactionPhotoVo } from '@/server/entity/vo/insights';
-import { commentEventHub } from '@/server/lib/comment-event-hub';
 import { v4 as uuidv4 } from 'uuid';
 import { cache } from '@/server/infra/cache';
 import BizError from '@/server/error/biz-error';
@@ -239,14 +238,7 @@ const reactionService = {
     // Return the fresh aggregated reactions state using master client to avoid replication lag
     const freshState = await this.getPhotoReactions(photoId, visitorId, true);
 
-    // Broadcast live reaction update to all active SSE subscribers for this photo
-    commentEventHub.publish(photoId, {
-      type: 'reaction_updated',
-      photoId,
-      totals: freshState.totals,
-    });
-
-    // Persist live reaction update into distributed cache so other serverless instances & SSE streams receive it
+    // Persist live reaction update into distributed cache so other serverless instances receive it
     await cache.set(`reaction_event:${photoId}`, {
       photoId,
       totals: freshState.totals,
@@ -409,13 +401,6 @@ const reactionService = {
     }
     try {
       await orm.delete(photoReactionTab).where(eq(photoReactionTab.photoId, cleanPhotoId));
-
-      // Broadcast live reset event to all active SSE subscribers for this photo
-      commentEventHub.publish(cleanPhotoId, {
-        type: 'reaction_updated',
-        photoId: cleanPhotoId,
-        totals: { love: 0, fire: 0, camera: 0, place: 0, clap: 0 },
-      });
 
       return { success: true };
     } catch (err) {

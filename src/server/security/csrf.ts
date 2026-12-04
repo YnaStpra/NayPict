@@ -116,12 +116,12 @@ function getCanonicalAllowedHosts(): Set<string> {
   add(process.env.NEXT_PUBLIC_SITE_URL);
   add(process.env.VERCEL_URL);
   add(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  if (process.env.ALLOWED_DOMAINS) {
+    process.env.ALLOWED_DOMAINS.split(',').forEach((d) => add(d));
+  }
   set.add('localhost');
   set.add('127.0.0.1');
   set.add('::1');
-  set.add('naypict.my.id');
-  set.add('www.naypict.my.id');
-  set.add('naypict.vercel.app');
   return set;
 }
 

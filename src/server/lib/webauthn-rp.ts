@@ -15,7 +15,7 @@ function parseOriginHostname(raw: string): string {
 }
 
 function getAllowedRpHostnames(): Set<string> {
-  const hosts = new Set<string>(['localhost', '127.0.0.1', 'naypict.my.id', 'www.naypict.my.id', 'naypict.vercel.app']);
+  const hosts = new Set<string>(['localhost', '127.0.0.1']);
   const envCandidates = [
     process.env.WEBAUTHN_RP_ID,
     process.env.WEBAUTHN_ORIGIN,
@@ -24,6 +24,7 @@ function getAllowedRpHostnames(): Set<string> {
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
     process.env.VERCEL_URL,
+    ...(process.env.ALLOWED_DOMAINS ? process.env.ALLOWED_DOMAINS.split(',') : []),
   ];
   for (const val of envCandidates) {
     if (!val?.trim()) continue;
@@ -31,6 +32,16 @@ function getAllowedRpHostnames(): Set<string> {
     if (h) hosts.add(h);
   }
   return hosts;
+}
+
+function isAllowedRpHost(hostname: string, allowedHosts: Set<string>): boolean {
+  if (allowedHosts.has(hostname)) return true;
+  for (const allowed of allowedHosts) {
+    if (allowed !== 'localhost' && allowed !== '127.0.0.1' && hostname.endsWith(`.${allowed}`)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -54,7 +65,7 @@ export function resolveWebauthnRpConfig(c: Context): ResolvedWebauthnRp {
       const originHostname = originUrl.hostname.toLowerCase();
       if (
         (originUrl.protocol === 'https:' || (originUrl.protocol === 'http:' && (originHostname === 'localhost' || originHostname === '127.0.0.1'))) &&
-        (allowedHosts.has(originHostname) || originHostname.endsWith('.naypict.my.id'))
+        isAllowedRpHost(originHostname, allowedHosts)
       ) {
         chosenOrigin = originUrl.origin;
         chosenHost = originHostname;
@@ -66,7 +77,7 @@ export function resolveWebauthnRpConfig(c: Context): ResolvedWebauthnRp {
 
   if (!chosenOrigin && hostHeader) {
     const headerHostOnly = parseOriginHostname(hostHeader);
-    if (allowedHosts.has(headerHostOnly) || headerHostOnly.endsWith('.naypict.my.id')) {
+    if (isAllowedRpHost(headerHostOnly, allowedHosts)) {
       const proto = headerHostOnly === 'localhost' || headerHostOnly === '127.0.0.1' ? 'http' : 'https';
       chosenOrigin = `${proto}://${hostHeader}`;
       chosenHost = headerHostOnly;

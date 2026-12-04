@@ -32,42 +32,6 @@ import {
 // Cooldown in seconds for repeat view tracking per visitor per photo.
 const VIEW_COOLDOWN_SECONDS = 60;
 
-let tableEnsured = false;
-let ensureTablePromise: Promise<void> | null = null;
-
-// Ensure photo_view table and its indexes exist before any analytics operations.
-async function ensurePhotoViewTable(): Promise<void> {
-  if (tableEnsured || !process.env.DATABASE_URL) return;
-  if (ensureTablePromise) {
-    return ensureTablePromise;
-  }
-
-  ensureTablePromise = (async () => {
-    try {
-      const rawSql = neon(process.env.DATABASE_URL!);
-      await rawSql`
-        CREATE TABLE IF NOT EXISTS "photo_view" (
-          "id" text PRIMARY KEY NOT NULL,
-          "photo_id" text NOT NULL REFERENCES "photo"("photo_id") ON DELETE CASCADE,
-          "visitor_id" text NOT NULL,
-          "type" text DEFAULT 'view' NOT NULL,
-          "viewed_at" timestamptz DEFAULT now() NOT NULL
-        );
-      `;
-      await rawSql`CREATE INDEX IF NOT EXISTS "photo_view_photo_id_idx" ON "photo_view" ("photo_id");`;
-      await rawSql`CREATE INDEX IF NOT EXISTS "photo_view_viewed_at_idx" ON "photo_view" ("viewed_at");`;
-      await rawSql`CREATE INDEX IF NOT EXISTS "photo_view_dedup_idx" ON "photo_view" ("photo_id", "visitor_id", "type", "viewed_at");`;
-      tableEnsured = true;
-    } catch (err) {
-      console.warn('[INSIGHTS] Failed to ensure photo_view table:', err);
-    } finally {
-      ensureTablePromise = null;
-    }
-  })();
-
-  return ensureTablePromise;
-}
-
 const insightsService = {
 
   // Record a public interaction event (view, share, download) with anti-inflation cooldown.
@@ -86,8 +50,7 @@ const insightsService = {
       return { recorded: false, reason: 'invalid_params' };
     }
 
-    await ensurePhotoViewTable();
-
+    
     const ALLOWED_INTERACTION_TYPES = new Set(['view', 'share', 'download']);
     const rawType = params.type || 'view';
     if (!ALLOWED_INTERACTION_TYPES.has(rawType)) {
@@ -172,8 +135,7 @@ const insightsService = {
 
   // Calculate gallery-wide high-level insights overview metrics.
   async getOverview(): Promise<InsightsOverviewVo> {
-    await ensurePhotoViewTable();
-
+    
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
     const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -260,8 +222,7 @@ const insightsService = {
 
   // Query views trend chart aggregated by day for the specified range.
   async getViewsChart(range: '7d' | '30d' | '90d' = '7d', photoId?: string): Promise<InsightsChartDataVo> {
-    await ensurePhotoViewTable();
-
+    
     const daysCount = range === '90d' ? 90 : range === '30d' ? 30 : 7;
     const now = new Date();
     const startDate = new Date(now.getTime() - (daysCount - 1) * 24 * 60 * 60 * 1000);
@@ -334,8 +295,7 @@ const insightsService = {
     mostCommented: InsightsTopPhotoVo[];
     mostReacted: InsightsTopReactionPhotoVo[];
   }> {
-    await ensurePhotoViewTable();
-
+    
     try {
       // Stage 1: Parallel ranking resolution (views, comments, reactions)
       const viewedLimit = Math.min(Math.max(1, limit), 500);
@@ -538,8 +498,7 @@ const insightsService = {
 
   // Query individual photo analytics details including metrics and 30-day views trend.
   async getPhotoDetail(photoId: string): Promise<PhotoInsightsDetailVo | null> {
-    await ensurePhotoViewTable();
-
+    
     try {
       const [photo] = await readOrm
         .select({
@@ -673,8 +632,7 @@ const insightsService = {
   // Prune photo view tracking records older than retention period (default 90 days).
   async cleanStaleViews(retentionDays = 90): Promise<void> {
     try {
-      await ensurePhotoViewTable();
-      const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+            const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
       await orm.delete(photoViewTab).where(sql`${photoViewTab.viewedAt} < ${cutoff}`);
     } catch (err) {
       console.warn('[INSIGHTS] Stale views cleanup error:', err);
@@ -697,8 +655,7 @@ const insightsService = {
     }
 
     try {
-      await ensurePhotoViewTable();
-      await orm.delete(photoViewTab);
+            await orm.delete(photoViewTab);
       return { success: true };
     } catch (err: any) {
       if (String(err?.message || err).includes('does not exist')) {
@@ -719,8 +676,7 @@ const insightsService = {
     if (!cleanIds.length) return;
 
     try {
-      await ensurePhotoViewTable();
-      const CHUNK_SIZE = 100;
+            const CHUNK_SIZE = 100;
       for (let i = 0; i < cleanIds.length; i += CHUNK_SIZE) {
         const chunk = cleanIds.slice(i, i + CHUNK_SIZE);
         await orm.delete(photoViewTab).where(inArray(photoViewTab.photoId, chunk)).catch(() => {});

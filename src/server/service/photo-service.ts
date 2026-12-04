@@ -58,11 +58,13 @@ import { formatHttpUrl, toMediaUrl, toProxyMediaUrl } from '@/lib/url';
 import { createHash } from 'crypto';
 import { fileChecksum } from '@/server/lib/crypto';
 import {
-  areThumbHashesDuplicate,
   createVisualSignature,
   calculateVisualSimilarity,
-  type VisualSignature,
 } from '@/server/lib/perceptual-similarity';
+import {
+  findDuplicatePhotoGroups,
+  invalidateDuplicateGroupsCache,
+} from '@/server/service/photo-dedup';
 import { normalizeRotationAngle, processPhotoImages, rotatePhotoImages } from '@/server/lib/photo-process';
 import { scanPhotoBufferForPolyglot, sanitizeFileName } from '@/server/lib/photo-sanitizer';
 import { readPhotoExifFromBuffer } from '@/server/lib/photo-exif';
@@ -123,9 +125,6 @@ const onThisDayCache = new Map<string, { data: PhotoOnThisDayVo; expires: number
 // In-memory fast-path cache for calendar/timeline date aggregation (60s TTL)
 const takenDateCache = new Map<string, { data: PhotoTakenDateVo[]; expires: number }>();
 
-// In-memory fast-path cache for duplicate photo groups (60s TTL)
-const duplicateGroupsCache = new Map<string, { data: PhotoDuplicateGroupVo[]; expires: number }>();
-
 // Merge up to LANDING_PRIORITY_MAX_COUNT (30) prioritized photo IDs with randomly sampled filler IDs and shuffle together for landing sessions.
 export function mergeLandingPhotoIds(
   priorityIds: string[],
@@ -163,8 +162,69 @@ export function invalidatePhotoFastPathCache(): void {
   randomIdBaseCache.clear();
   onThisDayCache.clear();
   takenDateCache.clear();
-  duplicateGroupsCache.clear();
+  invalidateDuplicateGroupsCache();
   invalidateMediaFileCache();
+}
+
+// Resolve target storage configuration with cache refresh + DB fallback.
+async function resolveTargetStorage(
+  storageId?: string,
+  options?: { preferActive?: boolean; throwOnEmptyConfig?: boolean; requireEnabled?: boolean }
+): Promise<Storage> {
+  const cleanId = storageId?.trim();
+  let storageList = await storageService.getStorageList();
+  const fallbackStorage = options?.preferActive
+    ? storageList.find((item) => item.status === StorageStatusEnum.NORMAL) ?? storageList[0]
+    : storageList[0];
+
+  const effectiveId = cleanId || fallbackStorage?.storageId;
+  if (!effectiveId && options?.throwOnEmptyConfig && storageList.length === 0) {
+    throw new BizError('storage.configRequired');
+  }
+
+  let resolved = effectiveId ? storageList.find((s) => s.storageId === effectiveId) : undefined;
+  if (!resolved && effectiveId) {
+    storageList = await storageService.getStorageList(true);
+    resolved = storageList.find((s) => s.storageId === effectiveId);
+    if (!resolved) {
+      resolved = (await storageService.getStorageById(effectiveId)) || undefined;
+    }
+    if (!resolved && cleanId) {
+      throw new BizError('storage.notFound');
+    }
+  }
+
+  if (!resolved && !cleanId) {
+    resolved = storageList[0];
+  }
+  if (!resolved) {
+    throw new BizError('storage.notFound');
+  }
+  if (options?.requireEnabled && resolved.status === StorageStatusEnum.DISABLE) {
+    throw new BizError('storage.disabled');
+  }
+
+  return resolved;
+}
+
+// Delete newly uploaded storage keys if they are not already referenced by an existing photo record.
+async function cleanupUnusedKeys(keys: (string | undefined)[], storageId: string): Promise<void> {
+  const candidateKeys = Array.from(new Set(keys.filter((k): k is string => Boolean(k?.trim()))));
+  if (!candidateKeys.length || !storageId) return;
+
+  try {
+    const existingRows = await readOrm
+      .select({ key: fileTab.key })
+      .from(fileTab)
+      .where(inArray(fileTab.key, candidateKeys));
+    const usedSet = new Set(existingRows.map((r) => r.key));
+    const orphanKeys = candidateKeys.filter((k) => !usedSet.has(k));
+    if (orphanKeys.length > 0) {
+      await storage.delete(orphanKeys, storageId).catch(() => {});
+    }
+  } catch {
+    // Best-effort orphan cleanup should never block returning duplicate result
+  }
 }
 
 const ALLOWED_UPLOAD_MIMES = new Set([
@@ -649,6 +709,7 @@ const photoService = {
       exifService.listByPhotoIds(photoIds, true),
       fileService.listByPhotoIds(photoIds),
       albumService.listAlbumMapByPhotoIds(photoIds),
+      ...(!isAdmin ? [settingService.get()] : []),
     ]);
 
     const result = list.map((photo: any) => {
@@ -1114,30 +1175,7 @@ const photoService = {
       throw new BizError('photo.invalidFileType');
     }
 
-    let storageList = await storageService.getStorageList();
-    let targetStorage: Storage | undefined = params.storageId
-      ? storageList.find((s) => s.storageId === params.storageId)
-      : storageList[0];
-
-    // If requested storageId is not found in cache, force refresh from database
-    if (!targetStorage && params.storageId) {
-      storageList = await storageService.getStorageList(true);
-      targetStorage = storageList.find((s) => s.storageId === params.storageId);
-      if (!targetStorage) {
-        targetStorage = (await storageService.getStorageById(params.storageId)) || undefined;
-      }
-      if (!targetStorage) {
-        throw new BizError('storage.notFound');
-      }
-    }
-
-    if (!targetStorage && !params.storageId) {
-      targetStorage = storageList[0];
-    }
-
-    if (!targetStorage) {
-      throw new BizError('storage.notFound');
-    }
+    const targetStorage = await resolveTargetStorage(params.storageId);
 
     const key = await this.resolvePhotoKey(userId, filename);
     const uploadUrl = await storage.getPresignedPutUrl(key, fileType, targetStorage.storageId);
@@ -1184,30 +1222,7 @@ const photoService = {
       throw new BizError('photo.checksumInvalid');
     }
 
-    let storageList = await storageService.getStorageList();
-    let targetStorage: Storage | undefined = params.storageId
-      ? storageList.find((s) => s.storageId === params.storageId)
-      : storageList[0];
-
-    // If requested storageId is not found in cache, force refresh from database
-    if (!targetStorage && params.storageId) {
-      storageList = await storageService.getStorageList(true);
-      targetStorage = storageList.find((s) => s.storageId === params.storageId);
-      if (!targetStorage) {
-        targetStorage = (await storageService.getStorageById(params.storageId)) || undefined;
-      }
-      if (!targetStorage) {
-        throw new BizError('storage.notFound');
-      }
-    }
-
-    if (!targetStorage && !params.storageId) {
-      targetStorage = storageList[0];
-    }
-
-    if (!targetStorage) {
-      throw new BizError('storage.notFound');
-    }
+    const targetStorage = await resolveTargetStorage(params.storageId);
 
     const photoId = createId();
     const originalKey = await this.resolvePhotoKey(userId, filename);
@@ -1250,29 +1265,7 @@ const photoService = {
     if (!ALLOWED_VIDEO_MIMES.has(fileType)) {
       throw new BizError('photo.invalidFileType');
     }
-    let storageList = await storageService.getStorageList();
-    let targetStorage: Storage | undefined = params.storageId
-      ? storageList.find((s) => s.storageId === params.storageId)
-      : storageList[0];
-
-    if (!targetStorage && params.storageId) {
-      storageList = await storageService.getStorageList(true);
-      targetStorage = storageList.find((s) => s.storageId === params.storageId);
-      if (!targetStorage) {
-        targetStorage = (await storageService.getStorageById(params.storageId)) || undefined;
-      }
-      if (!targetStorage) {
-        throw new BizError('storage.notFound');
-      }
-    }
-
-    if (!targetStorage && !params.storageId) {
-      targetStorage = storageList[0];
-    }
-
-    if (!targetStorage) {
-      throw new BizError('storage.notFound');
-    }
+    const targetStorage = await resolveTargetStorage(params.storageId);
 
     const key = await this.resolvePhotoKey(userId, filename);
     const uploadId = await storage.createMultipartUpload(key, fileType, targetStorage.storageId);
@@ -1544,37 +1537,7 @@ const photoService = {
       throw new BizError('photo.selectRequired');
     }
 
-    let fileStorageList = await storageService.getStorageList();
-    const activeStorage = fileStorageList.find((item: any) => item.status === StorageStatusEnum.NORMAL);
-    const targetStorageId = storageId || activeStorage?.storageId;
-
-    if (!targetStorageId && fileStorageList.length === 0) {
-      throw new BizError('storage.configRequired');
-    }
-
-    let fileStorage = fileStorageList.find((item: any) => item.storageId === targetStorageId);
-
-    // If targetStorageId not found in cache, force refresh from database
-    if (!fileStorage && targetStorageId) {
-      fileStorageList = await storageService.getStorageList(true);
-      fileStorage = fileStorageList.find((item: any) => item.storageId === targetStorageId);
-      if (!fileStorage) {
-        fileStorage = (await storageService.getStorageById(targetStorageId)) || undefined;
-      }
-      if (!fileStorage && storageId) {
-        throw new BizError('storage.notFound');
-      }
-    }
-
-    if (!fileStorage && !storageId) {
-      fileStorage = fileStorageList[0];
-    }
-
-    if (!fileStorage) {
-      throw new BizError('storage.notFound');
-    }
-
-    // Assign final targetStorageId
+    const fileStorage = await resolveTargetStorage(storageId, { preferActive: true, throwOnEmptyConfig: true });
     const activeStorageId = fileStorage.storageId;
 
     const { buffer, name, type } = await this.readPhotoUpload(file);
@@ -1721,6 +1684,7 @@ const photoService = {
 
     const domain = formatHttpUrl(fileStorage.domain);
 
+    invalidatePhotoFastPathCache();
     void syncService.bump('photo', 1);
 
     return {
@@ -1799,34 +1763,7 @@ const photoService = {
       throw new BizError('photo.invalidFileType');
     }
 
-    let fileStorageList = await storageService.getStorageList();
-    let videoStorage: Storage | undefined = storageId
-      ? fileStorageList.find((s) => s.storageId === storageId)
-      : fileStorageList[0];
-
-    // If requested storageId not found in cache, force refresh from database
-    if (!videoStorage && storageId) {
-      fileStorageList = await storageService.getStorageList(true);
-      videoStorage = fileStorageList.find((s) => s.storageId === storageId);
-      if (!videoStorage) {
-        videoStorage = (await storageService.getStorageById(storageId)) || undefined;
-      }
-      if (!videoStorage) {
-        throw new BizError('storage.notFound');
-      }
-    }
-
-    if (!videoStorage && !storageId) {
-      videoStorage = fileStorageList[0];
-    }
-
-    if (!videoStorage) {
-      throw new BizError('storage.notFound');
-    }
-
-    if (videoStorage.status === StorageStatusEnum.DISABLE) {
-      throw new BizError('storage.disabled');
-    }
+    const videoStorage = await resolveTargetStorage(storageId, { requireEnabled: true });
 
     // Security: Verify video object exists in storage and validate binary container magic bytes
     try {
@@ -1903,6 +1840,7 @@ const photoService = {
     }, userId);
 
     if (existingCheck.duplicate && existingCheck.photoId) {
+      await cleanupUnusedKeys([key, previewKey, thumbnailKey, cleanVideoThumbKey], videoStorage.storageId);
       if (albumId) {
         await albumService.addPhoto({ albumIds: [albumId], photoIds: [existingCheck.photoId] }, userId);
       }
@@ -2007,6 +1945,7 @@ const photoService = {
 
     const domain = formatHttpUrl(videoStorage.domain);
 
+    invalidatePhotoFastPathCache();
     void syncService.bump('photo', 1);
 
     return {
@@ -2102,33 +2041,7 @@ const photoService = {
       throw new BizError('photo.invalidFileType');
     }
 
-    let fileStorageList = await storageService.getStorageList();
-    let photoStorage: Storage | undefined = storageId
-      ? fileStorageList.find((s) => s.storageId === storageId)
-      : fileStorageList[0];
-
-    if (!photoStorage && storageId) {
-      fileStorageList = await storageService.getStorageList(true);
-      photoStorage = fileStorageList.find((s) => s.storageId === storageId);
-      if (!photoStorage) {
-        photoStorage = (await storageService.getStorageById(storageId)) || undefined;
-      }
-      if (!photoStorage) {
-        throw new BizError('storage.notFound');
-      }
-    }
-
-    if (!photoStorage && !storageId) {
-      photoStorage = fileStorageList[0];
-    }
-
-    if (!photoStorage) {
-      throw new BizError('storage.notFound');
-    }
-
-    if (photoStorage.status === StorageStatusEnum.DISABLE) {
-      throw new BizError('storage.disabled');
-    }
+    const photoStorage = await resolveTargetStorage(storageId, { requireEnabled: true });
 
     // Security: Verify object exists in storage to prevent phantom entries
     try {
@@ -2178,6 +2091,7 @@ const photoService = {
     }, userId);
 
     if (existingCheck.duplicate && existingCheck.photoId) {
+      await cleanupUnusedKeys([key, previewKey, thumbnailKey], photoStorage.storageId);
       if (albumId) {
         await albumService.addPhoto({ albumIds: [albumId], photoIds: [existingCheck.photoId] }, userId);
       }
@@ -2268,6 +2182,7 @@ const photoService = {
 
     const domain = formatHttpUrl(photoStorage.domain);
 
+    invalidatePhotoFastPathCache();
     void syncService.bump('photo', 1);
 
     return {
@@ -2700,6 +2615,7 @@ const photoService = {
       exifService.getByPhotoId(photoId),
       fileService.listByPhotoId(photoId),
       albumService.listAlbumMapByPhotoIds([photoId]),
+      ...(!currentUserId ? [settingService.get()] : []),
     ]);
     const fileStorage = fileStorageList.find((item: any) => item.storageId === photo.storageId);
     const domain = formatHttpUrl(fileStorage?.domain);
@@ -3309,360 +3225,20 @@ const photoService = {
 
   // Auto-detect duplicate photos based on visual similarity (thumbHash), checksum, or dimensions+size (optionally within an album).
   async findDuplicateGroups(userId?: string, albumId?: string): Promise<PhotoDuplicateGroupVo[]> {
-    const cacheKey = `${userId || 'all'}:${albumId || 'global'}`;
-    const cached = duplicateGroupsCache.get(cacheKey);
-    if (cached && Date.now() < cached.expires) {
-      return cached.data;
-    }
-
-    // IDOR protection: When querying duplicates within a specific album, verify album ownership
-    if (albumId && userId) {
-      const [album] = await readOrm
-        .select({ albumId: albumTab.albumId })
-        .from(albumTab)
-        .where(and(eq(albumTab.albumId, albumId), eq(albumTab.userId, userId)))
-        .limit(1);
-      if (!album) {
-        return [];
-      }
-    }
-
-    const whereList = [eq(photoTab.status, PhotoStatusEnum.NORMAL)];
-    if (userId) {
-      whereList.push(eq(photoTab.userId, userId));
-    }
-
-    let list: Photo[] = [];
-    if (albumId) {
-      const rows = await readOrm
-        .select({ photo: photoTab })
-        .from(photoTab)
-        .innerJoin(albumPhotoTab, eq(photoTab.photoId, albumPhotoTab.photoId))
-        .where(and(eq(albumPhotoTab.albumId, albumId), ...whereList))
-        .orderBy(desc(photoTab.takenTime), desc(photoTab.photoId))
-        .limit(2000);
-      list = rows.map((r: any) => r.photo);
-    } else {
-      list = await readOrm
-        .select()
-        .from(photoTab)
-        .where(and(...whereList))
-        .orderBy(desc(photoTab.takenTime), desc(photoTab.photoId))
-        .limit(2000);
-    }
-
-    if (!list.length) {
-      duplicateGroupsCache.set(cacheKey, { data: [], expires: Date.now() + 60000 });
-      return [];
-    }
-
-    // Isolate media types: photos ONLY compare with photos, videos ONLY compare with videos
-    const isVideoItem = (p: Photo) => p.type?.startsWith('video/') || false;
-
-    // Cluster helper: complete-linkage / clique clustering
-    // Every member added to a cluster must satisfy the pairwise similarity threshold with ALL members of that cluster.
-    // This strictly eliminates transitive chaining (A ~ B ~ C ~ D false positives).
-    const clusters: { ids: string[]; reasons: Set<string>; hasExact: boolean }[] = [];
-
-    const getClusterForId = (id: string) => clusters.find(c => c.ids.includes(id));
-
-    const mergeClusters = (c1: (typeof clusters)[0], c2: (typeof clusters)[0]) => {
-      for (const id of c2.ids) {
-        if (!c1.ids.includes(id)) c1.ids.push(id);
-      }
-      for (const r of c2.reasons) {
-        c1.reasons.add(r);
-      }
-      if (c2.hasExact) c1.hasExact = true;
-      const idx = clusters.indexOf(c2);
-      if (idx !== -1) clusters.splice(idx, 1);
-    };
-
-    const addExactPair = (id1: string, id2: string, reason: string) => {
-      const c1 = getClusterForId(id1);
-      const c2 = getClusterForId(id2);
-      if (!c1 && !c2) {
-        clusters.push({ ids: [id1, id2], reasons: new Set([reason]), hasExact: true });
-      } else if (c1 && !c2) {
-        c1.ids.push(id2);
-        c1.reasons.add(reason);
-        c1.hasExact = true;
-      } else if (!c1 && c2) {
-        c2.ids.push(id1);
-        c2.reasons.add(reason);
-        c2.hasExact = true;
-      } else if (c1 && c2 && c1 !== c2) {
-        mergeClusters(c1, c2);
-        c1.reasons.add(reason);
-        c1.hasExact = true;
-      }
-    };
-
-    // 1. Group by Cryptographic Checksum (100% Exact Binary Match)
-    const checksumMap = new Map<string, string[]>();
-    for (const p of list) {
-      if (p.checksum) {
-        const arr = checksumMap.get(p.checksum) ?? [];
-        arr.push(p.photoId);
-        checksumMap.set(p.checksum, arr);
-      }
-    }
-    for (const [, pIds] of checksumMap.entries()) {
-      if (pIds.length >= 2) {
-        for (let i = 1; i < pIds.length; i++) {
-          addExactPair(pIds[0], pIds[i], 'Identical Checksum');
-        }
-      }
-    }
-
-    // 2. Group by Exact File Copy (Same Normalized Name + Dimensions)
-    const fileCopyMap = new Map<string, string[]>();
-    for (const p of list) {
-      if (p.name && p.width && p.height) {
-        const cleanName = this.stripCopySuffix(p.name);
-        if (cleanName.length >= 3) {
-          const key = `${isVideoItem(p) ? 'v' : 'i'}:${cleanName}:${p.width}x${p.height}`;
-          const arr = fileCopyMap.get(key) ?? [];
-          arr.push(p.photoId);
-          fileCopyMap.set(key, arr);
-        }
-      }
-    }
-    for (const [, pIds] of fileCopyMap.entries()) {
-      if (pIds.length >= 2) {
-        for (let i = 1; i < pIds.length; i++) {
-          addExactPair(pIds[0], pIds[i], 'Exact Duplicate File Copy');
-        }
-      }
-    }
-
-    // 3. Group by Exact Resolution + Exact File Size (Same media type, exact dimensions & byte size)
-    const resolutionSizeMap = new Map<string, string[]>();
-    for (const p of list) {
-      if (p.width && p.height && p.size) {
-        const key = `${isVideoItem(p) ? 'v' : 'i'}:${p.width}x${p.height}:${p.size}`;
-        const arr = resolutionSizeMap.get(key) ?? [];
-        arr.push(p.photoId);
-        resolutionSizeMap.set(key, arr);
-      }
-    }
-    for (const [, pIds] of resolutionSizeMap.entries()) {
-      if (pIds.length >= 2) {
-        for (let i = 1; i < pIds.length; i++) {
-          addExactPair(pIds[0], pIds[i], 'Identical Resolution & File Size');
-        }
-      }
-    }
-
-    // 4. Perceptual Visual Similarity Matching
-    // Separate images and videos so they are NEVER matched against each other
-    const imageList = list.filter(p => !isVideoItem(p) && p.thumbHash);
-    const videoList = list.filter(p => isVideoItem(p) && p.thumbHash);
-
-    const sigMap = new Map<string, VisualSignature>();
-    for (const p of list) {
-      if (p.thumbHash) {
-        const sig = createVisualSignature(p.photoId, p.thumbHash);
-        if (sig) sigMap.set(p.photoId, sig);
-      }
-    }
-
-    // Helper to test if a candidate is compatible with an entire cluster
-    const canJoinCluster = (cluster: (typeof clusters)[0], candidateId: string, minSim = 0.94): boolean => {
-      const candSig = sigMap.get(candidateId);
-      if (!candSig) return false;
-      for (const memberId of cluster.ids) {
-        if (memberId === candidateId) continue;
-        const memberSig = sigMap.get(memberId);
-        if (!memberSig) return false;
-        const sim = calculateVisualSimilarity(memberSig, candSig);
-        if (sim < minSim) return false;
-      }
-      return true;
-    };
-
-    // Pre-sort imageList by aspect ratio to enable O(N log N + N*k) early pruning window
-    const validImageList = imageList
-      .filter((p) => sigMap.has(p.photoId))
-      .sort((a, b) => (sigMap.get(a.photoId)!.aspectRatio - sigMap.get(b.photoId)!.aspectRatio));
-
-    // Pairwise visual match for images with early aspect ratio window break
-    for (let i = 0; i < validImageList.length; i++) {
-      const pA = validImageList[i];
-      const sigA = sigMap.get(pA.photoId)!;
-
-      for (let j = i + 1; j < validImageList.length; j++) {
-        const pB = validImageList[j];
-        const sigB = sigMap.get(pB.photoId)!;
-
-        // Early break: since validImageList is sorted by aspectRatio ascending,
-        // once (sigB.aspectRatio - sigA.aspectRatio) / sigB.aspectRatio exceeds tolerance (0.035),
-        // all subsequent items will also exceed tolerance.
-        const maxAr = Math.max(sigA.aspectRatio, sigB.aspectRatio);
-        if (maxAr > 0 && (sigB.aspectRatio - sigA.aspectRatio) / maxAr > 0.035) {
-          break;
-        }
-
-        const sim = calculateVisualSimilarity(sigA, sigB);
-        if (sim >= 0.965) {
-          const cA = getClusterForId(pA.photoId);
-          const cB = getClusterForId(pB.photoId);
-
-          if (!cA && !cB) {
-            clusters.push({ ids: [pA.photoId, pB.photoId], reasons: new Set(['Visual Similarity (Perceptual Match)']), hasExact: false });
-          } else if (cA && !cB) {
-            if (canJoinCluster(cA, pB.photoId)) {
-              cA.ids.push(pB.photoId);
-              cA.reasons.add('Visual Similarity (Perceptual Match)');
-            }
-          } else if (!cA && cB) {
-            if (canJoinCluster(cB, pA.photoId)) {
-              cB.ids.push(pA.photoId);
-              cB.reasons.add('Visual Similarity (Perceptual Match)');
-            }
-          } else if (cA && cB && cA !== cB) {
-            // Verify all cross-pairs satisfy clique similarity
-            let allCompatible = true;
-            for (const idA of cA.ids) {
-              if (!canJoinCluster(cB, idA)) {
-                allCompatible = false;
-                break;
-              }
-            }
-            if (allCompatible) {
-              mergeClusters(cA, cB);
-              cA.reasons.add('Visual Similarity (Perceptual Match)');
-            }
-          }
-        }
-      }
-    }
-
-    // Pairwise visual match for videos (must match poster visual similarity >= 0.975 AND resolution)
-    for (let i = 0; i < videoList.length; i++) {
-      const vA = videoList[i];
-      const sigA = sigMap.get(vA.photoId);
-      if (!sigA) continue;
-
-      for (let j = i + 1; j < videoList.length; j++) {
-        const vB = videoList[j];
-        if (vA.width !== vB.width || vA.height !== vB.height) continue;
-        const sigB = sigMap.get(vB.photoId);
-        if (!sigB) continue;
-
-        const sim = calculateVisualSimilarity(sigA, sigB);
-        if (sim >= 0.975) {
-          const cA = getClusterForId(vA.photoId);
-          const cB = getClusterForId(vB.photoId);
-
-          if (!cA && !cB) {
-            clusters.push({ ids: [vA.photoId, vB.photoId], reasons: new Set(['Video Visual & Resolution Match']), hasExact: false });
-          } else if (cA && !cB) {
-            if (canJoinCluster(cA, vB.photoId, 0.95)) {
-              cA.ids.push(vB.photoId);
-              cA.reasons.add('Video Visual & Resolution Match');
-            }
-          } else if (!cA && cB) {
-            if (canJoinCluster(cB, vA.photoId, 0.95)) {
-              cB.ids.push(vA.photoId);
-              cB.reasons.add('Video Visual & Resolution Match');
-            }
-          } else if (cA && cB && cA !== cB) {
-            let allCompatible = true;
-            for (const idA of cA.ids) {
-              if (!canJoinCluster(cB, idA, 0.95)) {
-                allCompatible = false;
-                break;
-              }
-            }
-            if (allCompatible) {
-              mergeClusters(cA, cB);
-              cA.reasons.add('Video Visual & Resolution Match');
-            }
-          }
-        }
-      }
-    }
-
-    // Filter clusters that actually have 2 or more duplicate items
-    const validClusters = clusters.filter(c => c.ids.length >= 2);
-    if (!validClusters.length) {
-      return [];
-    }
-
-    // Lazy metadata loading: Fetch EXIF, files, and albums ONLY for photos in identified duplicate clusters
-    // Reduces database I/O and serverless memory consumption by ~95% compared to upfront full-catalog scanning.
-    const duplicatePhotoIds = Array.from(new Set(validClusters.flatMap(c => c.ids)));
-    const duplicatePhotoMap = new Map<string, Photo>(
-      list.filter(p => duplicatePhotoIds.includes(p.photoId)).map(p => [p.photoId, p])
+    return findDuplicatePhotoGroups(
+      {
+        stripCopySuffix: (filename) => this.stripCopySuffix(filename),
+        toPhotoVo: (...args) => this.toPhotoVo(...args),
+      },
+      userId,
+      albumId
     );
-
-    const fileStorageList = await storageService.getStorageList();
-    const [exifMap, fileMap, albumMap] = await Promise.all([
-      exifService.listByPhotoIds(duplicatePhotoIds),
-      fileService.listByPhotoIds(duplicatePhotoIds),
-      albumService.listAlbumMapByPhotoIds(duplicatePhotoIds),
-    ]);
-
-    const photoVoMap = new Map<string, PhotoVo>();
-    for (const photoId of duplicatePhotoIds) {
-      const photo = duplicatePhotoMap.get(photoId);
-      if (!photo) continue;
-      const fileStorage = fileStorageList.find((item: any) => item.storageId === photo.storageId);
-      const domain = formatHttpUrl(fileStorage?.domain);
-      const vo = this.toPhotoVo(
-        photo,
-        fileMap.get(photo.photoId) ?? [],
-        fileStorage,
-        domain,
-        exifMap.get(photo.photoId) ?? null,
-        userId,
-        albumMap.get(photo.photoId) ?? []
-      );
-      photoVoMap.set(photo.photoId, vo);
-    }
-
-    // Build final result groups with deterministic IDs
-    const resultGroups: PhotoDuplicateGroupVo[] = [];
-
-    for (const cluster of clusters) {
-      if (cluster.ids.length >= 2) {
-        const photos = cluster.ids
-          .map((id) => photoVoMap.get(id))
-          .filter((p): p is PhotoVo => Boolean(p));
-
-        if (photos.length >= 2) {
-          const sortedPhotoIds = photos.map(p => p.photoId).sort();
-          const groupHash = createHash('sha1').update(sortedPhotoIds.join(',')).digest('hex').slice(0, 16);
-          const groupId = `dup-${groupHash}`;
-
-          resultGroups.push({
-            groupId,
-            similarityType: cluster.hasExact ? 'checksum' : 'visual',
-            photos,
-          });
-        }
-      }
-    }
-
-    // Sort groups deterministically: largest duplicate clusters first, then newest takenTime
-    resultGroups.sort((a, b) => {
-      if (b.photos.length !== a.photos.length) {
-        return b.photos.length - a.photos.length;
-      }
-      const timeA = a.photos[0]?.takenTime ? new Date(a.photos[0].takenTime).getTime() : 0;
-      const timeB = b.photos[0]?.takenTime ? new Date(b.photos[0].takenTime).getTime() : 0;
-      return timeB - timeA;
-    });
-
-    duplicateGroupsCache.set(cacheKey, { data: resultGroups, expires: Date.now() + 60000 });
-    return resultGroups;
   },
 
   // Query all geotagged photos with valid GPS coordinates for the interactive photo map explorer.
   async getMapPhotos(userId?: string): Promise<PhotoVo[]> {
     const isAdmin = await resolveIsAdminUser(userId);
-    if (!isAdmin && settingService.isPublicGpsHidden()) {
+    if (!isAdmin && (await settingService.resolveIsPublicGpsHidden())) {
       return [];
     }
 

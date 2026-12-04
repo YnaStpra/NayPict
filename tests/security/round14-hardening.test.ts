@@ -293,6 +293,9 @@ describe('Round 14 Security Hardening Suite', () => {
         return null;
       }) as typeof cache.get;
 
+      const origJwtSecret = process.env.JWT_SECRET;
+      process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_round14_jwt_secret_minimum_32_characters';
+
       try {
         const token = await createLoginToken(userId, uuid, 1);
         const res = await app.request(
@@ -305,6 +308,8 @@ describe('Round 14 Security Hardening Suite', () => {
         assert.equal(payload.message, 'auth.forbidden');
       } finally {
         cache.get = origCacheGet;
+        if (origJwtSecret === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = origJwtSecret;
       }
     });
 
@@ -334,6 +339,9 @@ describe('Round 14 Security Hardening Suite', () => {
         return null;
       }) as typeof cache.get;
 
+      const origJwtSecret = process.env.JWT_SECRET;
+      process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_round14_jwt_secret_minimum_32_characters';
+
       try {
         const token = await createLoginToken(userId, uuid, 1);
         await app.request(
@@ -344,6 +352,8 @@ describe('Round 14 Security Hardening Suite', () => {
         assert.equal(isAdminResult, false);
       } finally {
         cache.get = origCacheGet;
+        if (origJwtSecret === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = origJwtSecret;
       }
     });
 
@@ -472,9 +482,11 @@ describe('Round 14 Security Hardening Suite', () => {
       app.get('/api/ping', (c) => c.json({ ok: true }));
 
       const origEnv = process.env.NODE_ENV;
+      const origAppUrl = process.env.APP_URL;
       const env = process.env as Record<string, string | undefined>;
       try {
         env.NODE_ENV = 'production';
+        env.APP_URL = 'https://naypict.my.id';
         const localhostRes = await app.request(
           new Request('https://naypict.my.id/api/ping', {
             headers: { Origin: 'http://localhost:3000' },
@@ -490,6 +502,8 @@ describe('Round 14 Security Hardening Suite', () => {
         assert.equal(prodRes.headers.get('access-control-allow-origin'), 'https://naypict.my.id');
       } finally {
         env.NODE_ENV = origEnv;
+        if (origAppUrl === undefined) delete env.APP_URL;
+        else env.APP_URL = origAppUrl;
       }
     });
 

@@ -14,6 +14,16 @@ const SYNC_CACHE_KEY = 'naypict:sync:version';
 // In-memory version state for zero-latency lookups on Vercel Serverless / Edge
 let memoryVersion: CatalogSyncVersionVo | null = null;
 let lastCountRefreshTime = 0;
+let lastSharedSyncCheck = 0;
+
+function invalidateLocalFastPathCaches(): void {
+  import('@/server/service/photo-service')
+    .then((m) => m.invalidatePhotoFastPathCache())
+    .catch(() => {});
+  import('@/server/service/album-service')
+    .then((m) => m.invalidateAlbumFastPathCache())
+    .catch(() => {});
+}
 
 export const syncService = {
 
@@ -50,8 +60,20 @@ export const syncService = {
   async getVersion(): Promise<CatalogSyncVersionVo> {
     const now = Date.now();
 
-    // Fast-path: return memory version if valid and recent (recalculate count at most every 60s)
+    // Fast-path: return memory version while periodically syncing cross-instance bumps every 5s
     if (memoryVersion) {
+      if (now - lastSharedSyncCheck > 5000) {
+        lastSharedSyncCheck = now;
+        cache.get<CatalogSyncVersionVo>(SYNC_CACHE_KEY)
+          .then((shared) => {
+            if (shared && typeof shared.v === 'number' && memoryVersion && shared.v > memoryVersion.v) {
+              memoryVersion = shared;
+              invalidateLocalFastPathCaches();
+            }
+          })
+          .catch(() => {});
+      }
+
       if (now - lastCountRefreshTime > 60000) {
         lastCountRefreshTime = now;
         this.getActivePhotoCount()
@@ -129,17 +151,7 @@ export const syncService = {
 
     // Persist to shared cache across serverless instances
     void cache.set(SYNC_CACHE_KEY, current, { ttl: 86400 }).catch(() => {});
-
-    // Invalidate fast-path edge queries
-    import('@/server/service/photo-service')
-      .then((m) => m.invalidatePhotoFastPathCache())
-      .catch(() => {});
-
-    if (scope === 'album' || scope === 'all') {
-      import('@/server/service/album-service')
-        .then((m) => m.invalidateAlbumFastPathCache())
-        .catch(() => {});
-    }
+    invalidateLocalFastPathCaches();
 
     return current;
   },

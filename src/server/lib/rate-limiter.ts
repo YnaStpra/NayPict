@@ -1,3 +1,6 @@
+import { eq, sql } from 'drizzle-orm'
+import { cacheTab } from '@/server/entity/cache'
+import { orm } from '@/server/infra/db'
 import { cache, redisClient } from '@/server/infra/cache'
 
 // This module provides a Distributed Rate Limiter supporting Upstash Redis REST, shared PostgreSQL DB cache, and local in-memory sliding window fallback.
@@ -71,41 +74,52 @@ export class DistributedRateLimiter {
       }
     }
 
-    // 2. Second Priority: Distributed Database Cache (Neon PostgreSQL / cacheTab)
-    try {
-      const windowSec = Math.ceil(this.windowMs / 1000)
-      const cached = await cache.get<{ count: number; expiresAt: number }>(redisKey)
+    // 2. Second Priority: Atomic PostgreSQL counter upsert (prevents parallel RMW races when Redis is absent)
+    if (process.env.DATABASE_URL) {
+      try {
+        const nowSec = Math.floor(now / 1000)
+        const windowSec = Math.max(1, Math.ceil(this.windowMs / 1000))
+        const newExpireTime = nowSec + windowSec
 
-      if (cached && cached.expiresAt > now) {
-        const total = cached.count + weight
-        const resetMs = Math.max(0, cached.expiresAt - now)
-        await cache.set(
-          redisKey,
-          { count: total, expiresAt: cached.expiresAt },
-          { ttl: Math.max(1, Math.ceil(resetMs / 1000)) }
-        )
+        const res = await orm.execute(sql`
+          INSERT INTO ${cacheTab} ("key", "value", "expire_time")
+          VALUES (${redisKey}, ${String(weight)}, ${newExpireTime})
+          ON CONFLICT ("key") DO UPDATE SET
+            "value" = CASE
+              WHEN ${cacheTab.expireTime} IS NOT NULL AND ${cacheTab.expireTime} <= ${nowSec}
+                THEN ${String(weight)}
+              WHEN ${cacheTab.value} ~ '^[0-9]+$'
+                THEN (${cacheTab.value}::int + ${weight})::text
+              ELSE ${String(weight)}
+            END,
+            "expire_time" = CASE
+              WHEN ${cacheTab.expireTime} IS NOT NULL AND ${cacheTab.expireTime} <= ${nowSec}
+                THEN ${newExpireTime}
+              ELSE COALESCE(${cacheTab.expireTime}, ${newExpireTime})
+            END
+          RETURNING "value", "expire_time"
+        `)
 
-        return {
-          allowed: total <= this.limit,
-          remaining: Math.max(0, this.limit - total),
-          resetMs,
-          total,
+        const rows = (res as { rows?: Array<{ value?: string; expire_time?: number | null }> }).rows
+        const row = rows?.[0]
+        if (row) {
+          const total = Math.max(weight, Number.parseInt(String(row.value || weight), 10) || weight)
+          const expireSec = Number(row.expire_time ?? newExpireTime)
+          const resetMs = Math.max(0, (expireSec - nowSec) * 1000)
+          return {
+            allowed: total <= this.limit,
+            remaining: Math.max(0, this.limit - total),
+            resetMs,
+            total,
+          }
         }
-      } else {
-        const expiresAt = now + this.windowMs
-        await cache.set(redisKey, { count: weight, expiresAt }, { ttl: windowSec })
-
-        return {
-          allowed: weight <= this.limit,
-          remaining: Math.max(0, this.limit - weight),
-          resetMs: this.windowMs,
-          total: weight,
-        }
+      } catch {
+        // Fall through to local in-memory sliding window fallback
       }
-    } catch {
-      // 3. Third Priority: Local in-memory sliding window fallback
-      return this.consumeLocal(cleanKey, weight)
     }
+
+    // 3. Third Priority: Local in-memory sliding window fallback
+    return this.consumeLocal(cleanKey, weight)
   }
 
   // Check current limit without consuming a token.
@@ -138,26 +152,37 @@ export class DistributedRateLimiter {
       }
     }
 
-    try {
-      const cached = await cache.get<{ count: number; expiresAt: number }>(redisKey)
-      if (cached && cached.expiresAt > now) {
-        const resetMs = Math.max(0, cached.expiresAt - now)
-        return {
-          allowed: cached.count < this.limit,
-          remaining: Math.max(0, this.limit - cached.count),
-          resetMs,
-          total: cached.count,
+    if (process.env.DATABASE_URL) {
+      try {
+        const nowSec = Math.floor(now / 1000)
+        const [row] = await orm
+          .select({ value: cacheTab.value, expireTime: cacheTab.expireTime })
+          .from(cacheTab)
+          .where(eq(cacheTab.key, redisKey))
+          .limit(1)
+
+        if (row && (row.expireTime === null || row.expireTime > nowSec)) {
+          const total = Number.parseInt(String(row.value || '0'), 10) || 0
+          const resetMs = row.expireTime ? Math.max(0, (row.expireTime - nowSec) * 1000) : this.windowMs
+          return {
+            allowed: total < this.limit,
+            remaining: Math.max(0, this.limit - total),
+            resetMs,
+            total,
+          }
         }
+        return {
+          allowed: true,
+          remaining: this.limit,
+          resetMs: this.windowMs,
+          total: 0,
+        }
+      } catch {
+        return this.checkLocal(cleanKey)
       }
-      return {
-        allowed: true,
-        remaining: this.limit,
-        resetMs: this.windowMs,
-        total: 0,
-      }
-    } catch {
-      return this.checkLocal(cleanKey)
     }
+
+    return this.checkLocal(cleanKey)
   }
 
   // Reset rate limit records for a specific key (e.g. upon successful authentication).

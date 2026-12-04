@@ -158,6 +158,9 @@ describe('Landing Page Priority Photos Feature & Security Suite', () => {
         return null;
       }) as typeof cache.get;
 
+      const origJwtSecret = process.env.JWT_SECRET;
+      process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_landing_priority_jwt_secret_32_chars';
+
       try {
         const normalToken = await createLoginToken(normalUserId, normalUuid, 1);
         const normalGetRes = await app.request(
@@ -181,6 +184,8 @@ describe('Landing Page Priority Photos Feature & Security Suite', () => {
         assert.equal(csrfRes.status, 403);
       } finally {
         cache.get = origCacheGet;
+        if (origJwtSecret === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = origJwtSecret;
       }
     });
 

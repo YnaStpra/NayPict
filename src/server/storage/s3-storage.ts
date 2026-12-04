@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -35,14 +36,22 @@ const corsConfiguredBuckets = new Set<string>();
 // Resolve approved origins for direct-to-bucket browser uploads
 function getBucketAllowedOrigins(): string[] {
   const origins = new Set<string>();
-  if (process.env.APP_URL) {
-    try { origins.add(new URL(process.env.APP_URL).origin); } catch {}
+  const addOrigin = (raw?: string) => {
+    if (!raw?.trim()) return;
+    try {
+      const url = new URL(raw.includes('://') ? raw.trim() : `https://${raw.trim()}`);
+      origins.add(url.origin);
+    } catch {}
+  };
+
+  addOrigin(process.env.APP_URL);
+  addOrigin(process.env.NEXT_PUBLIC_APP_URL);
+  addOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  addOrigin(process.env.VERCEL_URL);
+  addOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  if (process.env.ALLOWED_DOMAINS) {
+    process.env.ALLOWED_DOMAINS.split(',').forEach((d) => addOrigin(d));
   }
-  if (process.env.NEXT_PUBLIC_APP_URL) {
-    try { origins.add(new URL(process.env.NEXT_PUBLIC_APP_URL).origin); } catch {}
-  }
-  origins.add('https://naypict.my.id');
-  origins.add('https://www.naypict.my.id');
   if (process.env.NODE_ENV !== 'production') {
     origins.add('http://localhost:3000');
     origins.add('http://127.0.0.1:3000');
@@ -53,7 +62,6 @@ function getBucketAllowedOrigins(): string[] {
 // Ensure bucket has scoped CORS headers for direct browser PUT uploads
 async function ensureBucketCors(client: S3Client, bucket: string): Promise<void> {
   if (corsConfiguredBuckets.has(bucket)) return;
-  corsConfiguredBuckets.add(bucket);
 
   try {
     const { PutBucketCorsCommand } = await import('@aws-sdk/client-s3');
@@ -73,6 +81,7 @@ async function ensureBucketCors(client: S3Client, bucket: string): Promise<void>
         },
       })
     );
+    corsConfiguredBuckets.add(bucket);
   } catch (err) {
     console.warn(`[S3] Note: Could not auto-apply CORS to bucket ${bucket}:`, err);
   }
@@ -105,7 +114,8 @@ class S3StorageStrategy implements StorageStrategy {
       }
     }
 
-    const cacheKey = `${storage.storageId || 'default'}_${endpoint}_${accessKeyId}`;
+    const secretHash = crypto.createHash('sha256').update(secretAccessKey).digest('hex').slice(0, 16);
+    const cacheKey = `${storage.storageId || 'default'}_${endpoint}_${region}_${accessKeyId}_${secretHash}`;
     let client = s3ClientCache.get(cacheKey);
 
     if (!client) {
@@ -469,5 +479,10 @@ class S3StorageStrategy implements StorageStrategy {
 }
 
 registerStorageStrategy(StorageTypeEnum.S3, () => new S3StorageStrategy());
+
+export function clearS3ClientCache(): void {
+  s3ClientCache.clear();
+  corsConfiguredBuckets.clear();
+}
 
 export { S3StorageStrategy };
