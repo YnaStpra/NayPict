@@ -24,9 +24,9 @@ export function PwaInstallMenuItem() {
     <>
       <DropdownMenuItem onClick={promptInstall}>
         {isIos ? (
-          <Smartphone className="size-4 text-sky-500 dark:text-sky-400" />
+          <Smartphone className="size-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
         ) : (
-          <Download className="size-4 text-sky-500 dark:text-sky-400" />
+          <Download className="size-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
         )}
         <span>{isIos ? "Install on iOS" : "Install App"}</span>
       </DropdownMenuItem>
@@ -52,17 +52,16 @@ export function PwaInstallButton({ iconOnly, className }: PwaInstallButtonProps)
                 type="button"
                 onClick={promptInstall}
                 className={cn(
-                  "flex size-8 items-center justify-center rounded-lg text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer relative",
+                  "flex size-11 md:size-8 items-center justify-center rounded-lg text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer relative",
                   className
                 )}
                 aria-label="Install NayPict App"
               >
                 {isIos ? (
-                  <Smartphone className="size-4 text-sky-500 dark:text-sky-400" />
+                  <Smartphone className="size-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
                 ) : (
-                  <Download className="size-4 text-sky-500 dark:text-sky-400" />
+                  <Download className="size-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
                 )}
-                <span className="absolute top-1 right-1 size-1.5 rounded-full bg-sky-500 animate-pulse" />
               </button>
             </TooltipTrigger>
             <TooltipContent side="right">
@@ -82,19 +81,18 @@ export function PwaInstallButton({ iconOnly, className }: PwaInstallButtonProps)
         type="button"
         onClick={promptInstall}
         className={cn(
-          "flex items-center justify-between w-full py-1.5 px-2.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/15 text-sky-600 dark:text-sky-400 font-medium transition-colors border border-sky-500/20 cursor-pointer text-xs",
+          "flex items-center justify-between w-full min-h-11 md:min-h-8 py-1.5 px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/20 text-sky-800 dark:text-sky-300 font-medium transition-colors border border-sky-500/25 cursor-pointer text-xs",
           className
         )}
       >
         <span className="flex items-center gap-1.5">
           {isIos ? (
-            <Smartphone className="size-3.5" />
+            <Smartphone className="size-3.5" aria-hidden="true" />
           ) : (
-            <Download className="size-3.5" />
+            <Download className="size-3.5" aria-hidden="true" />
           )}
           <span>{isIos ? "Install on iOS" : "Install App"}</span>
         </span>
-        <span className="flex size-1.5 rounded-full bg-sky-500 animate-pulse" />
       </button>
 
       <PwaIosDialog open={isIosGuideOpen} onOpenChange={setIsIosGuideOpen} />

@@ -1,88 +1,42 @@
-# Panduan Implementasi Load Balancer NayPict
+# Load Balancer & Multi-Instance Guide
 
-Dokumen ini menjelaskan strategi penerapan **Load Balancer** untuk mencegah *server overload*, mendistribusikan beban lalu lintas secara merata, serta menjamin *High Availability (HA)* pada NayPict.
+This repository includes a Docker Compose + Nginx configuration (`docker-compose.yml`, `nginx/nginx.conf`, and `nginx/conf.d/`) for running multiple stateless NayPict instances behind a reverse proxy.
 
----
+## Architecture Overview
 
-## 1. Arsitektur Load Balancer NayPict
+- **`load-balancer`**: `nginx:1.27-alpine` listening on port `80` and forwarding traffic to upstream app containers.
+- **App instances (`app1`, `app2`, `app3`)**: Next.js + Hono servers listening on port `8082` inside `naypict-net`, monitored via `/api/health`.
+- **Shared state**: Multi-instance deployments must use a shared PostgreSQL database (`DATABASE_URL`, with optional `DATABASE_READ_URL`), shared object storage (S3 / R2 rather than container-local disk), and consistent secrets (`JWT_SECRET`, `DOWNLOAD_SIGNING_SECRET`, `MEDIA_GATEWAY_SECRET`).
 
-NayPict mendukung 2 model arsitektur Load Balancer utama:
+## Key Environment Variables
 
-```
-[MODEL A: Edge CDN Anycast Load Balancing (Serverless / Cloud)]
-Pengunjung Global ──→ Cloudflare Anycast Edge (300+ Kota)
-                         ├─ Static Cache & Media (90% traffic diserap)
-                         └─ Origin Shield ──→ Vercel Serverless Pool
+- `TRUST_PROXY_HEADERS=true`: Required behind Nginx or another trusted reverse proxy so rate limiting and visitor analytics read client IPs accurately.
+- `ENABLE_CRON=true` / `false`: Set `ENABLE_CRON=true` on **one** primary instance (`app1` in `docker-compose.yml`) and `ENABLE_CRON=false` on replicas (`app2`, `app3`) so scheduled cleanup jobs run only once.
+- `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` / `KV_REST_API_TOKEN`): Recommended for distributed rate limiting and lockout counters shared across replicas.
+- `DATABASE_READ_URL`: Optional PostgreSQL read replica URL used by `src/server/infra/db.ts`.
 
-[MODEL B: Dedicated Cluster Nginx Load Balancer (Docker / VPS)]
-Pengunjung ──→ Nginx Load Balancer (Port 80/443)
-                  │ (Algoritma: least_conn + keepalive 64)
-                  ├─ Probe /api/health (Auto-Failover 3s)
-                  ├─ Rate Limiting (50 req/s per IP)
-                  ├──→ NayPict Instance 1 (Port 8082)
-                  ├──→ NayPict Instance 2 (Port 8082)
-                  └──→ NayPict Instance 3 (Port 8082)
-```
+## Nginx Upload & Connection Settings
 
----
+`nginx/nginx.conf` configures settings aligned with the media upload flow:
 
-## 2. Model B: Menjalankan Cluster Docker Multi-Instance dengan Nginx Load Balancer
+- `client_max_body_size 250M;` and `client_body_buffer_size 128k;`
+- `keepalive_timeout 65;` and gzip compression enabled for JSON/HTML/JS/CSS/SVG responses
+- `rt=$request_time` / `urt=$upstream_response_time` access logs for diagnosing upstream latency
 
-Konfigurasi telah disediakan di root proyek via [`docker-compose.yml`](../docker-compose.yml) dan folder [`nginx/`](../nginx/).
+Make sure any edge proxy in front of Nginx (such as Cloudflare) also permits large direct/chunked uploads without timing out prematurely.
 
-### Fitur Utama Nginx Load Balancer NayPict:
-* **Algoritma `least_conn`**: Mengarahkan *request* ke container yang memiliki antrean koneksi paling sedikit, mencegah satu container menjadi *bottleneck*.
-* **HTTP/1.1 Persistent Connection Pool (`keepalive 64`)**: Mengurangi latensi *TCP Handshake* antara Load Balancer dan aplikasi backend hingga 70%.
-* **Automatic Silent Failover (`proxy_next_upstream`)**: Jika salah satu instance mengalami error 502/503 atau restart, request pengguna langsung dialihkan secara transparan ke instance sehat lainnya dalam waktu <2 detik tanpa memunculkan error page ke pengguna.
-* **Rate Limiting Guard**:
-  * *General API*: Maksimal 50 request/detik per IP.
-  * *Auth / Login*: Maksimal 5 request/detik per IP untuk proteksi *Brute-Force* dan *CPU Exhaustion*.
+## Verification
 
-### Cara Menjalankan:
-```bash
-# 1. Pastikan file .env telah terisi sesuai konfigurasi database Neon & R2
-cp .env.example .env
+1. Ensure `.env` has shared PostgreSQL and object storage credentials configured.
+2. Build and launch the stack:
 
-# 2. Build dan jalankan seluruh cluster (3 app + 1 Nginx LB) di latar belakang
-docker compose up -d --build
+   ```bash
+   docker compose up -d --build
+   ```
 
-# 3. Cek status kesehatan seluruh container
-docker compose ps
-```
+3. Verify upstream health and single-cron startup in container logs:
 
----
-
-## 3. Model A: Cloudflare Global Anycast Load Balancer & Overload Shield (Untuk Vercel / Cloud)
-
-Jika Anda men-deploy website di Vercel / Cloud:
-
-1. **Aktifkan Cloudflare Proxy (Orange Cloud ☁️)**:
-   * Masuk ke **Cloudflare Dashboard** → **DNS**.
-   * Pastikan record `CNAME` domain Anda (misal `gallery.domain.com`) diarahkan dengan status **Proxied**.
-2. **Cloudflare Health Checks & Load Balancing**:
-   * Endpoint probe kesehatan: `/api/health`
-   * Method: `GET` atau `HEAD`
-   * Expected Code: `200`
-   * Interval: `15 seconds`
-3. **Aktifkan Tiered Cache**:
-   * Buka **Caching** → **Tiered Cache** → Enable **Argo Tiered Cache**.
-   * Fitur ini menyerap hingga **95% request media & thumbnail** di edge network Cloudflare, sehingga server origin tidak akan kelebihan beban (*zero overload*).
-
----
-
-## 4. Spesifikasi Health Check Endpoint (`/api/health`)
-
-Load balancer (AWS ALB, GCP Load Balancer, Nginx, maupun Cloudflare) dapat memonitor kesehatan instance secara otomatis melalui:
-
-* **Endpoint**: `/api/health`
-* **Metode**: `GET` atau `HEAD`
-* **Response Contoh (200 OK)**:
-  ```json
-  {
-    "status": "healthy",
-    "database": "connected",
-    "timestamp": "2026-08-29T11:45:00.000Z",
-    "uptime": 3600
-  }
-  ```
-* **Status Error (503 Service Unavailable)**: Dikembalikan secara otomatis jika koneksi database terputus, sehingga Load Balancer langsung mencoret instance tersebut dari antrean distribusi lalu lintas.
+   ```bash
+   docker compose ps
+   docker compose logs -f app1 app2 app3
+   ```

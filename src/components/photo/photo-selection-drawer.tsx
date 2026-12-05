@@ -54,12 +54,12 @@ export function PhotoSelectionDrawer({
   return (
     <div
       className={[
-        "fixed inset-x-0 top-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur-md transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-md",
+        "fixed inset-x-0 top-0 z-40 border-b border-border bg-background/95 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-sm",
         open ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0 pointer-events-none shadow-none",
       ].join(" ")}
     >
       <TooltipProvider>
-        <div className="relative flex h-12 items-center justify-between px-3 md:px-6">
+        <div className="relative flex min-h-14 sm:min-h-12 items-center justify-between gap-2 px-2.5 sm:px-6 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
@@ -95,9 +95,9 @@ export function PhotoSelectionDrawer({
                     variant="outline"
                     onClick={onBatchEdit}
                     aria-label="Batch edit metadata"
-                    className="h-8 gap-1.5 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
+                    className="min-h-10 sm:min-h-8 h-auto gap-1.5 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
                   >
-                    <SlidersHorizontal className="size-3.5" />
+                    <SlidersHorizontal className="size-3.5" aria-hidden="true" />
                     <span className="hidden sm:inline">Edit Metadata</span>
                   </Button>
                 </TooltipTrigger>
@@ -113,7 +113,7 @@ export function PhotoSelectionDrawer({
                     variant="outline"
                     onClick={onBatchDownload}
                     aria-label="Download selected as ZIP"
-                    className="h-8 gap-1.5 text-xs font-medium border-sky-500/40 text-sky-500 hover:bg-sky-500/10"
+                    className="min-h-10 sm:min-h-8 h-auto gap-1.5 text-xs font-medium border-sky-500/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/10"
                   >
                     <Archive className="size-3.5" />
                     <span className="hidden sm:inline">Download ZIP</span>

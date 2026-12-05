@@ -26,7 +26,6 @@ import {
   Moon,
   QrCode,
   Share2,
-  Sparkles,
   Sun,
 } from "lucide-react";
 import { InstagramIcon } from "@/components/icons/instagram";
@@ -253,18 +252,18 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-[95vw] sm:max-w-3xl md:max-w-4xl lg:max-w-5xl max-h-[92vh] overflow-y-auto p-4 sm:p-6 md:p-8 bg-zinc-950/95 text-white backdrop-blur-2xl border border-white/10 shadow-2xl rounded-2xl">
+      <DialogContent className="w-full max-w-[95vw] sm:max-w-3xl md:max-w-4xl lg:max-w-5xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6 md:p-8 bg-background text-foreground border border-border shadow-xl rounded-2xl">
         <DialogHeader className="mb-2">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-white/10 border border-white/15 text-white">
+            <div className="flex size-10 items-center justify-center rounded-xl bg-muted border border-border text-foreground">
               <InstagramIcon className="size-5 stroke-[1.5]" />
             </div>
             <div>
-              <DialogTitle className="text-lg sm:text-xl font-medium tracking-tight text-white">
+              <DialogTitle className="text-lg sm:text-xl font-medium tracking-tight text-foreground">
                 Instagram Story & Card Generator
               </DialogTitle>
-              <DialogDescription className="text-xs sm:text-sm text-zinc-400">
-                Generate high-resolution 9:16 story cards with EXIF specs & scan QR codes.
+              <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
+                Generate 9:16 story cards with EXIF details and scan QR codes.
               </DialogDescription>
             </div>
           </div>
@@ -273,7 +272,10 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-start mt-3">
           {/* Left: Phone Screen Mockup Live Preview */}
           <div className="md:col-span-5 flex flex-col items-center justify-center">
-            <div className="relative w-full max-w-[260px] sm:max-w-[280px] lg:max-w-[300px] aspect-[9/16] rounded-[36px] p-2.5 bg-gradient-to-b from-zinc-700 via-zinc-900 to-black shadow-2xl ring-1 ring-white/20">
+            <div
+              data-dark-surface="true"
+              className="relative w-full max-w-[260px] sm:max-w-[280px] lg:max-w-[300px] aspect-[9/16] rounded-[36px] p-2.5 bg-gradient-to-b from-zinc-700 via-zinc-900 to-black shadow-xl ring-1 ring-white/20"
+            >
               {/* Phone Speaker & Dynamic Island */}
               <div className="absolute top-4 left-1/2 -translate-x-1/2 w-20 h-4 bg-black rounded-full z-20 flex items-center justify-center">
                 <div className="size-2 rounded-full bg-zinc-800 ml-6" />
@@ -282,9 +284,9 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
               {/* Story Canvas Container */}
               <div className="relative w-full h-full rounded-[28px] overflow-hidden bg-black flex items-center justify-center">
                 {isGenerating && (
-                  <div className="absolute inset-0 z-30 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white text-xs">
-                    <Loader2 className="size-6 animate-spin text-pink-500" />
-                    <span>Rendering 1080×1920 HD...</span>
+                  <div className="absolute inset-0 z-30 bg-black/75 flex flex-col items-center justify-center gap-2 text-white text-xs">
+                    <Loader2 className="size-6 animate-spin text-white" aria-hidden="true" />
+                    <span>Rendering 1080×1920 PNG...</span>
                   </div>
                 )}
                 {!isGenerating && !currentBlob && (
@@ -296,7 +298,7 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                       size="sm"
                       variant="outline"
                       onClick={() => generateStoryCard()}
-                      className="text-xs h-8 border-white/20 bg-white/10 hover:bg-white/20 text-white"
+                      className="text-xs h-9 border-white/20 bg-white/10 hover:bg-white/20 text-white"
                     >
                       Generate Story
                     </Button>
@@ -310,8 +312,8 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
             </div>
 
             {/* Resolution Badge */}
-            <div className="mt-3.5 flex items-center gap-1.5 text-xs font-mono text-zinc-400 bg-white/5 px-3 py-1 rounded-lg border border-white/10 tabular-nums">
-              <span>1080 × 1920 px (9:16 HD)</span>
+            <div className="mt-3.5 flex items-center gap-1.5 text-xs text-muted-foreground bg-muted px-3 py-1 rounded-lg border border-border tabular-nums">
+              <span>1080 × 1920 px (9:16)</span>
             </div>
           </div>
 
@@ -319,7 +321,7 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
           <div className="md:col-span-7 flex flex-col gap-5">
             {/* Template Selector */}
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-zinc-400">
+              <Label className="text-xs font-medium text-muted-foreground">
                 Card style & template
               </Label>
               <Tabs
@@ -327,13 +329,13 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                 onValueChange={(val: string) => setTemplate(val as StoryTemplate)}
                 className="w-full"
               >
-                <TabsList className="grid grid-cols-2 w-full h-11 p-1 bg-white/10 border border-white/10 rounded-xl">
-                  <TabsTrigger value="minimalist" className="text-xs sm:text-sm font-medium flex items-center justify-center gap-2 text-zinc-300 data-[state=active]:bg-white data-[state=active]:text-zinc-950 rounded-lg transition-all">
-                    <Layers className="size-4" />
+                <TabsList className="grid grid-cols-2 w-full h-11 p-1 bg-muted border border-border rounded-xl">
+                  <TabsTrigger value="minimalist" className="text-xs sm:text-sm font-medium flex items-center justify-center gap-2 rounded-lg transition-all">
+                    <Layers className="size-4" aria-hidden="true" />
                     Minimalist Exhibition
                   </TabsTrigger>
-                  <TabsTrigger value="cinematic" className="text-xs sm:text-sm font-medium flex items-center justify-center gap-2 text-zinc-300 data-[state=active]:bg-white data-[state=active]:text-zinc-950 rounded-lg transition-all">
-                    <Camera className="size-4" />
+                  <TabsTrigger value="cinematic" className="text-xs sm:text-sm font-medium flex items-center justify-center gap-2 rounded-lg transition-all">
+                    <Camera className="size-4" aria-hidden="true" />
                     Cinematic Full-Bleed
                   </TabsTrigger>
                 </TabsList>
@@ -344,10 +346,10 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
             {template === "minimalist" && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    Background Theme
+                  <Label className="text-xs font-medium text-muted-foreground">
+                    Card Background
                   </Label>
-                  <span className="text-[11px] text-zinc-400 font-medium">
+                  <span className="text-[11px] text-muted-foreground font-medium">
                     {theme === "dark" ? "Obsidian Dark" : "Gallery Light"}
                   </span>
                 </div>
@@ -358,11 +360,11 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                     className={cn(
                       "flex items-center justify-center gap-2 h-11 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all cursor-pointer",
                       theme === "light"
-                        ? "bg-white text-zinc-950 border-white shadow-md font-semibold"
-                        : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white"
+                        ? "bg-primary text-primary-foreground border-primary font-semibold"
+                        : "bg-muted/50 border-border text-foreground hover:bg-muted"
                     )}
                   >
-                    <Sun className="size-4 text-amber-500" />
+                    <Sun className="size-4 text-amber-500" aria-hidden="true" />
                     <span>Light Background</span>
                   </button>
                   <button
@@ -371,11 +373,11 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                     className={cn(
                       "flex items-center justify-center gap-2 h-11 px-3 rounded-xl border text-xs sm:text-sm font-medium transition-all cursor-pointer",
                       theme === "dark"
-                        ? "bg-zinc-900 text-white border-white/40 ring-1 ring-white/20 shadow-md font-semibold"
-                        : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white"
+                        ? "bg-primary text-primary-foreground border-primary font-semibold"
+                        : "bg-muted/50 border-border text-foreground hover:bg-muted"
                     )}
                   >
-                    <Moon className="size-4 text-indigo-400" />
+                    <Moon className="size-4" aria-hidden="true" />
                     <span>Dark Background</span>
                   </button>
                 </div>
@@ -383,15 +385,15 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
             )}
 
             {/* Content Toggles */}
-            <div className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-5 shadow-sm">
-              <Label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            <div className="space-y-3 rounded-2xl border border-border bg-muted/40 p-4 sm:p-5">
+              <Label className="text-xs font-medium text-muted-foreground">
                 Display Options
               </Label>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 {/* Toggle Brand Title ("NayPict") */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
-                  <Label htmlFor="toggle-brand" className="text-xs sm:text-sm font-medium cursor-pointer text-zinc-200">
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-background border border-border">
+                  <Label htmlFor="toggle-brand" className="text-xs sm:text-sm font-medium cursor-pointer text-foreground">
                     Header Title ("{galleryTitle || "NayPict"}")
                   </Label>
                   <Switch
@@ -402,8 +404,8 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                 </div>
 
                 {/* Toggle EXIF */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
-                  <Label htmlFor="toggle-exif" className="text-xs sm:text-sm font-medium cursor-pointer text-zinc-200">
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-background border border-border">
+                  <Label htmlFor="toggle-exif" className="text-xs sm:text-sm font-medium cursor-pointer text-foreground">
                     Camera & Lens EXIF
                   </Label>
                   <Switch
@@ -414,9 +416,9 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                 </div>
 
                 {/* Toggle QR Code */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
-                  <Label htmlFor="toggle-qr" className="text-xs sm:text-sm font-medium cursor-pointer flex items-center gap-1.5 text-zinc-200">
-                    <QrCode className="size-4 text-zinc-400" />
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-background border border-border">
+                  <Label htmlFor="toggle-qr" className="text-xs sm:text-sm font-medium cursor-pointer flex items-center gap-1.5 text-foreground">
+                    <QrCode className="size-4 text-muted-foreground" aria-hidden="true" />
                     Scan QR Code
                   </Label>
                   <Switch
@@ -427,8 +429,8 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                 </div>
 
                 {/* Toggle Location */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
-                  <Label htmlFor="toggle-loc" className="text-xs sm:text-sm font-medium cursor-pointer text-zinc-200">
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-background border border-border">
+                  <Label htmlFor="toggle-loc" className="text-xs sm:text-sm font-medium cursor-pointer text-foreground">
                     GPS Coordinates
                   </Label>
                   <Switch
@@ -439,8 +441,8 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                 </div>
 
                 {/* Toggle Title / File Name */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors sm:col-span-2">
-                  <Label htmlFor="toggle-title" className="text-xs sm:text-sm font-medium cursor-pointer text-zinc-200">
+                <div className="flex items-center justify-between p-2.5 rounded-xl bg-background border border-border sm:col-span-2">
+                  <Label htmlFor="toggle-title" className="text-xs sm:text-sm font-medium cursor-pointer text-foreground">
                     Photo File Name
                   </Label>
                   <Switch
@@ -459,11 +461,11 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                 type="button"
                 onClick={handleShareToInstagram}
                 disabled={isGenerating || isSharing || !currentBlob}
-                className="w-full h-12 text-sm sm:text-base font-semibold rounded-xl bg-gradient-to-r from-[#833ab4] via-[#fd1d1d] to-[#fcb045] text-white shadow-lg shadow-pink-500/25 hover:opacity-95 transition-all cursor-pointer"
+                className="w-full min-h-12 text-sm sm:text-base font-semibold rounded-xl cursor-pointer"
               >
                 {isSharing ? (
                   <>
-                    <Loader2 className="size-4 mr-2 animate-spin" />
+                    <Loader2 className="size-4 mr-2 animate-spin" aria-hidden="true" />
                     Preparing Share...
                   </>
                 ) : (
@@ -475,7 +477,7 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
               </Button>
 
               {/* Secondary Buttons Grid */}
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {/* Download */}
                 <Button
                   type="button"
@@ -483,9 +485,9 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                   size="sm"
                   onClick={handleDownload}
                   disabled={isGenerating || !currentBlob}
-                  className="h-10 text-xs sm:text-sm flex items-center justify-center gap-1.5 rounded-xl bg-white/5 border-white/10 hover:bg-white/10 text-white cursor-pointer"
+                  className="min-h-11 md:min-h-10 text-xs sm:text-sm flex items-center justify-center gap-1.5 rounded-xl cursor-pointer"
                 >
-                  <Download className="size-4" />
+                  <Download className="size-4" aria-hidden="true" />
                   Download
                 </Button>
 
@@ -496,9 +498,9 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                   size="sm"
                   onClick={handleCopyImage}
                   disabled={isGenerating || !currentBlob}
-                  className="h-10 text-xs sm:text-sm flex items-center justify-center gap-1.5 rounded-xl bg-white/5 border-white/10 hover:bg-white/10 text-white cursor-pointer"
+                  className="min-h-11 md:min-h-10 text-xs sm:text-sm flex items-center justify-center gap-1.5 rounded-xl cursor-pointer"
                 >
-                  {copied ? <Check className="size-4 text-green-400" /> : <Copy className="size-4" />}
+                  {copied ? <Check className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
                   {copied ? "Copied" : "Copy Image"}
                 </Button>
 
@@ -508,9 +510,9 @@ export function PhotoStoryDialog({ photo, open, onOpenChange }: PhotoStoryDialog
                   variant="outline"
                   size="sm"
                   onClick={handleCopyLink}
-                  className="h-10 text-xs sm:text-sm flex items-center justify-center gap-1.5 rounded-xl bg-white/5 border-white/10 hover:bg-white/10 text-white cursor-pointer"
+                  className="min-h-11 md:min-h-10 text-xs sm:text-sm flex items-center justify-center gap-1.5 rounded-xl cursor-pointer"
                 >
-                  <Share2 className="size-4" />
+                  <Share2 className="size-4" aria-hidden="true" />
                   Copy Link
                 </Button>
               </div>

@@ -1,8 +1,8 @@
+import { cookies, headers } from "next/headers"
 import { getRequestConfig } from "next-intl/server"
+import { resolveLocale } from "@/lib/locale"
 
-// This module loads translation messages for the current request based on the browser language.
-
-// Convert dot-separated flat keys in a language file to next-intl Nested messages used.
+// Converts dot-separated flat locale keys into the nested object expected by next-intl.
 function nestMessages(messages: Record<string, string>): Record<string, unknown> {
   const result: Record<string, unknown> = {}
 
@@ -21,12 +21,26 @@ function nestMessages(messages: Record<string, string>): Record<string, unknown>
   return result
 }
 
-// Read the browser language and return the corresponding translation message.
 export default getRequestConfig(async () => {
-  const flatMessages = (await import("../../locales/web/en.json")).default
+  let acceptLanguage: string | null = null
+  let cookieLocale: string | null = null
+
+  try {
+    const [headerStore, cookieStore] = await Promise.all([headers(), cookies()])
+    acceptLanguage = headerStore.get("accept-language")
+    cookieLocale = cookieStore.get("NEXT_LOCALE")?.value ?? null
+  } catch {
+    // Static or build-time evaluation falls back cleanly to the default locale.
+  }
+
+  const locale = resolveLocale(acceptLanguage, cookieLocale)
+  const flatMessages =
+    locale === "zh"
+      ? (await import("../../locales/web/zh.json")).default
+      : (await import("../../locales/web/en.json")).default
 
   return {
-    locale: "en",
+    locale,
     messages: nestMessages(flatMessages),
   }
 })

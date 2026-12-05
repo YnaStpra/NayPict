@@ -1,7 +1,6 @@
-// NayPict Progressive Web App (PWA) Service Worker with intelligent offline caching.
-// Provides Google Photos / iCloud-style 0ms media caching, background revalidation, and offline resilience.
+// NayPict Progressive Web App (PWA) Service Worker with offline caching and background revalidation.
 
-const CACHE_NAME = 'naypict-static-v6';
+const CACHE_NAME = 'naypict-static-v7';
 const MEDIA_CACHE_NAME = 'naypict-media-v5';
 const API_CACHE_NAME = 'naypict-api-v3';
 
@@ -45,7 +44,6 @@ const PRECACHE_ASSETS = [
   '/manifest.webmanifest',
   '/naypict-icon-192x192.png',
   '/naypict-icon-512x512.png',
-  '/worklets/smooth-corners.js',
   '/worklets/skeleton-shimmer.js',
 ];
 
@@ -255,7 +253,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 1. Photo Media, Thumbnails & Derivative Images (CDN edge & local proxy):
-  // True Cache-First for immutable thumbnails & previews: 0ms instant display without network lag
+  // Cache-First for immutable thumbnails & previews: instant cached display without network lag
   const isMediaRequest =
     url.pathname.startsWith('/media/') ||
     (request.destination === 'image' && (url.origin === self.location.origin || url.hostname.includes('workers.dev') || url.hostname.includes('r2.dev'))) ||
@@ -276,7 +274,7 @@ self.addEventListener('fetch', (event) => {
       getMediaCache().then(async (cache) => {
         const cachedResponse = await cache.match(request);
         if (cachedResponse) {
-          // True Cache-First for immutable derivatives: return instantly in 0ms
+          // Cache-First for immutable derivatives: serve cached copy immediately
           if (isDerivative) {
             return cachedResponse;
           }
@@ -317,12 +315,12 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 2. Read-Only Catalog & Album Lists (/api/photo/list, /api/album/list):
-  // Stale-While-Revalidate delivers instant 0ms cached list, then updates in background with retry
+  // Stale-While-Revalidate serves cached list immediately, then updates in background with retry
   if (url.pathname === '/api/photo/list' || url.pathname === '/api/album/list') {
     event.respondWith(
       caches.open(API_CACHE_NAME).then(async (cache) => {
         let cachedResponse = await cache.match(request);
-        // Fallback matching for initial public catalog requests to provide instant 0ms first screen
+        // Fallback matching for initial public catalog requests to provide fast cached first screen
         if (!cachedResponse && url.pathname === '/api/photo/list' && !url.searchParams.has('cursorPhotoId') && !url.searchParams.has('offset')) {
           cachedResponse = await cache.match('/api/photo/list');
         }

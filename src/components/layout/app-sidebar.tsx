@@ -41,17 +41,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const data = {
     user: {
       name: "",
-      email: null,
       avatar: "",
     },
     teams: [
       {
         name: "",
-        logo: <NaypictLogo className="size-4 text-foreground" />,
+        logo: <NaypictLogo className="size-5 text-foreground" />,
       },
       {
         name: t("systemSettings"),
-        logo: <MonitorCog className="size-4 text-muted-foreground" />,
+        logo: <MonitorCog className="size-5 text-muted-foreground" />,
       },
     ],
     navMain: [
@@ -60,15 +59,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       { title: t("navigation.map"), url: "/map", icon: <MapPin className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/map") },
       { title: t("navigation.archive") || "Archive", url: "/archive", icon: <Archive className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/archive") },
       { title: t("navigation.comments"), url: "/comments", icon: <MessageSquare className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/comments") },
-      { title: "Insights", url: "/admin/insights", icon: <BarChart3 className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/admin/insights") || isUrlMatched(pathname, "/insights") },
+      { title: t("navigation.insights"), url: "/admin/insights", icon: <BarChart3 className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/admin/insights") || isUrlMatched(pathname, "/insights") },
       { title: t("navigation.trash"), url: "/trash", icon: <Trash2 className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/trash") },
     ],
     sysMain: [
       { title: t("navigation.photoManage") || "Media Management", url: "/admin/photos", icon: <Images className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/admin/photos") },
-      { title: "Visitor Analytics", url: "/admin/analytics", icon: <Activity className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/admin/analytics") },
+      { title: t("navigation.analytics"), url: "/admin/analytics", icon: <Activity className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/admin/analytics") },
       { title: t("navigation.storage"), url: "/storage", icon: <Database className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/storage") },
-      { title: "Duplicate Media", url: "/duplicates", icon: <CopyCheck className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/duplicates") },
-      { title: "Storage Cleaner", url: "/admin/cleaner", icon: <BrushCleaning className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/admin/cleaner") },
+      { title: t("navigation.duplicates"), url: "/duplicates", icon: <CopyCheck className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/duplicates") },
+      { title: t("navigation.cleaner"), url: "/admin/cleaner", icon: <BrushCleaning className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/admin/cleaner") },
       { title: t("navigation.settings"), url: "/settings", icon: <Settings className="stroke-[1.5]" />, isActive: isUrlMatched(pathname, "/settings") },
     ],
 
@@ -103,31 +102,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     avatar: getAvatarUrl(userInfo?.avatar, data.user.avatar),
   }
 
-  // Proactively pre-warm core navigation routes so clicking any sidebar item opens in 0ms
-  React.useEffect(() => {
-    const coreRoutes = isAdmin ? ["/photos", "/albums", "/map", "/admin"] : ["/photos", "/albums", "/map"]
-    coreRoutes.forEach((url) => {
-      try {
-        router.prefetch(url)
-      } catch {}
-    })
-  }, [isAdmin, router])
-
-  const handlePrewarmSidebar = React.useCallback(() => {
-    navItems.forEach((item) => {
-      try {
-        router.prefetch(item.url)
-      } catch {}
-    })
-  }, [navItems, router])
-
-  // switch team Enter the corresponding team default page, Allow it to pass even after refreshing URL Determine current team.
+  // Navigate directly to selected team workspace
   function changeTeam(team: { name: string; logo: React.ReactNode }) {
     const targetUrl = team.name === data.teams[1].name ? "/admin" : data.navMain[0].url
-
-    setTimeout(() => {
-      router.push(targetUrl)
-    }, 100)
+    router.push(targetUrl)
   }
 
   return (
@@ -135,8 +113,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <Sidebar
         collapsible="icon"
         className="yarl__no_scroll_padding"
-        onPointerEnter={handlePrewarmSidebar}
-        onTouchStart={handlePrewarmSidebar}
         {...props}
       >
         <SidebarHeader>

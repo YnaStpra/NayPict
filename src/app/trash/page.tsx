@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import dynamic from "next/dynamic"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
-import { BrushCleaning, ShieldAlert, Trash2 } from "lucide-react"
+import { BrushCleaning, Loader2, ShieldAlert, Trash2 } from "lucide-react"
 
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { AlertDialogDestructive } from "@/components/common/alert-destructive"
@@ -30,9 +30,9 @@ import { usePhotoList } from "@/hooks/use-photo-list"
 import { photoClear, photoDelete, photoList, photoRestore } from "@/request/photo"
 import { PHOTO_LIST_PAGE_SIZE } from "@/server/const/global"
 import { PhotoStatusEnum } from "@/server/enums/photo-enum"
-import { UserTypeEnum } from "@/server/enums/user-enum"
 import { useTrashContext } from "@/app/trash/provider"
 import { useApp } from "@/app/provider"
+import { useRequireAdmin } from "@/hooks/use-require-admin"
 import { removePhotoIdFromUrl } from "@/lib/url"
 import { emitCatalogSync } from "@/lib/catalog-sync"
 
@@ -45,10 +45,8 @@ export default function TrashPage() {
   const t = useTranslations()
   // initialPhotos queried by server layout for immediate rendering
   const { initialPhotos } = useTrashContext()
-  // App context containing auth state and sidebar toggles
-  const { userInfo, sidebarOpen, setSidebarOpen } = useApp()
-  // Check if current logged-in user is admin
-  const isAdmin = userInfo?.type === UserTypeEnum.ADMIN
+  const { sidebarOpen, setSidebarOpen } = useApp()
+  const { isAdmin, checkingAuth } = useRequireAdmin({ redirectTo: null })
 
   // isBrowser marks if running on client for masonry hydration
   const [isBrowser, setIsBrowser] = useState(false)
@@ -221,18 +219,26 @@ export default function TrashPage() {
     setClearOpen(open)
   }
 
+  if (checkingAuth) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
   if (!isAdmin) {
     return (
       <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <AppSidebar />
         <SidebarInset>
-          <div className="flex h-[80vh] flex-col items-center justify-center gap-3 text-center px-4">
+          <main id="main-content" className="flex h-[80vh] flex-col items-center justify-center gap-3 text-center px-4">
             <ShieldAlert className="size-12 text-muted-foreground" />
             <h2 className="text-xl font-bold">Admin Access Required</h2>
             <p className="text-sm text-muted-foreground max-w-sm">
               The Trash area is restricted to gallery administrators.
             </p>
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
     )
@@ -243,7 +249,7 @@ export default function TrashPage() {
       <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <AppSidebar />
         <SidebarInset>
-          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b transition-[width,height] ease-linear">
+          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 border-b transition-[width,height] ease-linear">
             <div className="flex min-w-0 items-center gap-2 px-4">
               <SidebarTrigger className="-ml-1" />
               <Separator
@@ -254,7 +260,7 @@ export default function TrashPage() {
                 <BreadcrumbList>
                   <BreadcrumbItem>
                     <BreadcrumbPage className="flex items-center gap-1.5">
-                      <Trash2 className="size-4 text-red-500" />
+                      <Trash2 className="size-4 text-red-700 dark:text-red-400" />
                       <span>{t("trash.title") || "Trash"}</span>
                     </BreadcrumbPage>
                   </BreadcrumbItem>
@@ -272,7 +278,7 @@ export default function TrashPage() {
                       variant="outline"
                       disabled={photos.length === 0}
                       onClick={openClearPhotos}
-                      className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-red-500 hover:border-red-500/50"
+                      className="h-10 sm:h-8 gap-1.5 text-xs text-muted-foreground hover:text-red-700 dark:hover:text-red-400 hover:border-red-500/50"
                     >
                       <BrushCleaning className="size-3.5" />
                       <span className="hidden sm:inline">{t("trash.clear") || "Empty Trash"}</span>
@@ -286,7 +292,7 @@ export default function TrashPage() {
             </div>
           </header>
 
-          <div className="px-1 md:pl-1 md:pr-0">
+          <main id="main-content" className="px-1 md:pl-1 md:pr-0 pb-24 md:pb-8">
             {isBrowser ? (
               photos.length > 0 ? (
                 <>
@@ -323,7 +329,7 @@ export default function TrashPage() {
             ) : (
               <PhotoMasonrySkeleton photos={initialPhotos} />
             )}
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
 

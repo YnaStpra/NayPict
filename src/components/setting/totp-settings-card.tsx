@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils"
 export function TotpSettingsCard() {
   const [status, setStatus] = useState<TotpStatusVo>({ enabled: false, configured: false })
   const [loadingStatus, setLoadingStatus] = useState(true)
+  const [statusError, setStatusError] = useState<string | null>(null)
   const [setupData, setSetupData] = useState<TotpSetupVo | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [verificationCode, setVerificationCode] = useState("")
@@ -47,12 +48,14 @@ export function TotpSettingsCard() {
 
   function fetchStatus() {
     setLoadingStatus(true)
+    setStatusError(null)
     getTotpStatus()
       .then((res: TotpStatusVo) => {
         if (res) setStatus(res)
       })
       .catch((err: Error) => {
         console.error("Failed to fetch TOTP status:", err)
+        setStatusError("Could not check 2FA status.")
       })
       .finally(() => {
         setLoadingStatus(false)
@@ -161,17 +164,25 @@ export function TotpSettingsCard() {
       >
         <div className="flex items-center gap-3">
           {loadingStatus ? (
-            <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
-          ) : status.enabled ? (
+            <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+          ) : statusError ? (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                <ShieldCheck className="size-3.5" />
+              <span className="text-xs text-destructive">{statusError}</span>
+              <Button type="button" variant="outline" size="sm" onClick={fetchStatus} className="min-h-9 text-xs">
+                Retry
+              </Button>
+            </div>
+          ) : status.enabled ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20">
+                <ShieldCheck className="size-3.5" aria-hidden="true" />
                 Active (Protected)
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
+                className="min-h-10 sm:min-h-8 h-auto"
                 onClick={handleOpenDisable}
                 disabled={submitting || submittingDisable}
               >
@@ -179,19 +190,20 @@ export function TotpSettingsCard() {
               </Button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                <ShieldAlert className="size-3.5" />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20">
+                <ShieldAlert className="size-3.5" aria-hidden="true" />
                 Not Enabled
               </span>
               <Button
                 type="button"
                 size="sm"
+                className="min-h-10 sm:min-h-8 h-auto"
                 onClick={handleOpenSetup}
                 disabled={submitting}
               >
-                {submitting && <LoaderCircle className="size-3.5 animate-spin mr-1.5" />}
-                <QrCode className="size-3.5 stroke-[1.5] mr-1.5" />
+                {submitting && <LoaderCircle className="size-3.5 animate-spin mr-1.5" aria-hidden="true" />}
+                <QrCode className="size-3.5 stroke-[1.5] mr-1.5" aria-hidden="true" />
                 Enable Google Authenticator
               </Button>
             </div>
@@ -236,10 +248,11 @@ export function TotpSettingsCard() {
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="size-8 shrink-0"
+                    className="size-10 sm:size-8 shrink-0"
                     onClick={copySecretToClipboard}
+                    aria-label="Copy secret key"
                   >
-                    {copiedSecret ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
+                    {copiedSecret ? <Check className="size-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
                   </Button>
                 </div>
               </div>
@@ -340,10 +353,11 @@ export function TotpSettingsCard() {
             {/* Password Verification Field */}
             {disableMethod === "password" ? (
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-foreground">
+                <label htmlFor="totp-disable-password" className="text-xs font-semibold text-foreground">
                   Current Account Password
                 </label>
                 <Input
+                  id="totp-disable-password"
                   type="password"
                   placeholder="Enter your current password"
                   value={disablePassword}
@@ -362,10 +376,11 @@ export function TotpSettingsCard() {
             ) : (
               /* OTP Code Verification Field */
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-foreground text-center">
+                <label htmlFor="totp-disable-code" className="text-xs font-semibold text-foreground text-center">
                   6-Digit Authenticator Code
                 </label>
                 <Input
+                  id="totp-disable-code"
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]*"
@@ -388,7 +403,7 @@ export function TotpSettingsCard() {
             )}
           </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="gap-2">
             <Button
               type="button"
               variant="outline"

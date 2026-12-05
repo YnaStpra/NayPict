@@ -153,14 +153,19 @@ function Provider({ children, defaultTheme, defaultSidebarOpen, initialUserInfo,
   const pathname = usePathname()
   const isLogin = pathname === "/login"
 
-  // Restore client theme preference on mount
+  // Restore client theme preference (or OS preference) on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedTheme = (localStorage.getItem("theme") || (document.cookie.match(/theme=([^;]+)/) || [])[1]) as Theme | undefined
-      if (savedTheme === "light" || savedTheme === "dark") {
-        setThemeState(savedTheme)
-        document.documentElement.classList.toggle("dark", savedTheme === "dark")
-      }
+      const resolvedTheme: Theme =
+        savedTheme === "light" || savedTheme === "dark"
+          ? savedTheme
+          : window.matchMedia("(prefers-color-scheme: light)").matches
+          ? "light"
+          : "dark"
+      setThemeState(resolvedTheme)
+      document.documentElement.classList.remove(resolvedTheme === "dark" ? "light" : "dark")
+      document.documentElement.classList.add(resolvedTheme)
     }
   }, [])
 
@@ -210,7 +215,7 @@ function Provider({ children, defaultTheme, defaultSidebarOpen, initialUserInfo,
 
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted) {
-        // Page was restored instantaneously from BFCache (0ms browser back/forward)
+        // Page was restored from browser BFCache (history back/forward)
         const hasSessionIndicator =
           typeof document !== "undefined" &&
           (document.cookie.includes("naypict_session") ||
@@ -271,22 +276,26 @@ function Provider({ children, defaultTheme, defaultSidebarOpen, initialUserInfo,
     }
   }, [isMobile, setInfoOpen])
 
-  // Update theme class and cookie, Let the current theme be restored next time server-side rendering.
-  const setTheme = React.useCallback((theme: Theme) => {
-    setThemeState(theme)
-    document.documentElement.classList.toggle("dark", theme === "dark")
-    document.cookie = `${THEME_COOKIE_NAME}=${theme}; path=/; max-age=${TOKEN_COOKIE_MAX_AGE}`
+  // Update theme class and cookie so preference persists across reloads.
+  const setTheme = React.useCallback((nextTheme: Theme) => {
+    setThemeState(nextTheme)
+    document.documentElement.classList.remove(nextTheme === "dark" ? "light" : "dark")
+    document.documentElement.classList.add(nextTheme)
+    document.cookie = `${THEME_COOKIE_NAME}=${nextTheme}; path=/; max-age=${TOKEN_COOKIE_MAX_AGE}`
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("theme", theme)
+        localStorage.setItem("theme", nextTheme)
       } catch {}
     }
   }, [])
 
-  // Switch between light and dark themes with buttery-smooth View Transitions API support.
+  // Switch between light and dark themes with View Transitions API when reduced motion is off.
   const toggleTheme = React.useCallback(() => {
     const nextTheme = theme === "dark" ? "light" : "dark"
-    if (typeof document !== "undefined" && "startViewTransition" in document) {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (!prefersReducedMotion && typeof document !== "undefined" && "startViewTransition" in document) {
       (document as unknown as { startViewTransition: (callback: () => void) => void }).startViewTransition(() => {
         setTheme(nextTheme)
       })
@@ -360,9 +369,9 @@ function Provider({ children, defaultTheme, defaultSidebarOpen, initialUserInfo,
           richColors
           closeButton
           expand={false}
-          theme={theme === "dark" ? "dark" : theme === "light" ? "light" : "system"}
+          theme={theme}
           toastOptions={{
-            className: "!rounded-2xl !border !border-border/60 !backdrop-blur-xl !shadow-2xl !font-sans !text-xs !py-3 !px-4",
+            className: "!rounded-2xl !border !border-border !shadow-lg !font-sans !text-xs !py-3 !px-4",
             style: {
               borderRadius: "1rem",
             },

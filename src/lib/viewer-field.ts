@@ -103,7 +103,7 @@ function formatFocalLength(value: unknown) {
  * e.g., Make="samsung", Model="SM-S901E" -> "Samsung SM-S901E"
  * e.g., Make="NIKON CORPORATION", Model="NIKON D750" -> "Nikon D750"
  */
-export function formatCameraDeviceName(make?: unknown, model?: unknown): string {
+function formatCameraDeviceName(make?: unknown, model?: unknown): string {
   let cleanMake = make != null ? String(make).trim() : ""
   const cleanModel = model != null ? String(model).trim() : ""
 
@@ -142,7 +142,7 @@ export function formatCameraDeviceName(make?: unknown, model?: unknown): string 
 /**
  * Format lens make and model cleanly without duplicate brand names.
  */
-export function formatLensDeviceName(lensMake?: unknown, lensModel?: unknown): string {
+function formatLensDeviceName(lensMake?: unknown, lensModel?: unknown): string {
   const cleanMake = lensMake != null ? String(lensMake).trim() : ""
   const cleanModel = lensModel != null ? String(lensModel).trim() : ""
 

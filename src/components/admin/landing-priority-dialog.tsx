@@ -287,13 +287,13 @@ export function LandingPriorityDialog({
             </DialogTitle>
             <Badge
               variant={selectedIds.length >= MAX_PRIORITY_PHOTOS ? "default" : "secondary"}
-              className="shrink-0 font-mono"
+              className="shrink-0 tabular-nums"
             >
               {selectedIds.length} / {MAX_PRIORITY_PHOTOS}
             </Badge>
           </div>
           <DialogDescription className="text-xs sm:text-sm">
-            Select up to {MAX_PRIORITY_PHOTOS} public images that will always appear mixed randomly in every visitor&apos;s landing page infinite gallery. Main in-app galleries remain unaffected.
+            Select up to {MAX_PRIORITY_PHOTOS} public images to prioritize in the landing page gallery. Main gallery albums and views remain unchanged.
           </DialogDescription>
         </DialogHeader>
 
@@ -324,10 +324,10 @@ export function LandingPriorityDialog({
             </div>
           ) : selectedIds.length === 0 ? (
             <p className="text-xs text-muted-foreground py-1">
-              No priority photos selected yet. Landing gallery uses purely random public photos.
+              No priority photos selected yet. Landing gallery pulls from recent public photos.
             </p>
           ) : (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1">
               {selectedIds.map((id, idx) => {
                 const item = selectedMap.get(id)
                 const thumbUrl = item
@@ -336,7 +336,7 @@ export function LandingPriorityDialog({
                 return (
                   <div
                     key={id}
-                    className="relative group shrink-0 size-14 rounded-lg overflow-hidden border border-primary/50 bg-background shadow-xs"
+                    className="relative group shrink-0 size-16 rounded-lg overflow-hidden border border-primary/50 bg-background"
                     title={item?.name || id}
                   >
                     {thumbUrl ? (
@@ -350,16 +350,16 @@ export function LandingPriorityDialog({
                         #{idx + 1}
                       </div>
                     )}
-                    <span className="absolute top-0.5 left-0.5 px-1 rounded bg-black/70 text-white text-[10px] font-semibold">
+                    <span className="absolute top-0.5 left-0.5 px-1 rounded bg-black/75 text-white text-[10px] font-semibold">
                       #{idx + 1}
                     </span>
                     <button
                       type="button"
                       onClick={() => removeSelectedId(id)}
                       aria-label={`Remove ${item?.name || "photo"}`}
-                      className="absolute top-0.5 right-0.5 size-4 rounded-full bg-black/75 text-white flex items-center justify-center opacity-80 hover:opacity-100 hover:bg-destructive transition-colors cursor-pointer"
+                      className="absolute top-0 right-0 size-7 rounded-bl-lg bg-black/80 text-white flex items-center justify-center opacity-90 hover:opacity-100 hover:bg-destructive transition-colors cursor-pointer"
                     >
-                      <X className="size-2.5" />
+                      <X className="size-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 )
@@ -371,18 +371,32 @@ export function LandingPriorityDialog({
         {/* Search & Eligible Photo Picker Grid */}
         <div className="px-6 py-3 border-b shrink-0">
           <div className="relative">
-            <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <Input
+              aria-label="Search public photos"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Search public photos"
-              className="pl-9 h-9"
+              className="pl-9 min-h-10 sm:h-9"
             />
           </div>
         </div>
 
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-6 py-4 min-h-[260px]">
-          {candidates.length === 0 && !loadingCandidates ? (
+          {loadError && candidates.length === 0 ? (
+            <div className="h-full min-h-[200px] flex flex-col items-center justify-center gap-3 text-center">
+              <p className="text-sm font-medium text-destructive">Failed to load public gallery photos.</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void fetchCandidates(0, debouncedKeyword, false)}
+                className="min-h-10 sm:min-h-8 cursor-pointer"
+              >
+                Retry
+              </Button>
+            </div>
+          ) : candidates.length === 0 && !loadingCandidates ? (
             <div className="h-full min-h-[200px] flex flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
               <span>No eligible public photos found.</span>
               {hasMore && (

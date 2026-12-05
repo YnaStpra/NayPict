@@ -661,7 +661,7 @@ export const PhotoCard = memo(function PhotoCard({
   }
 
   // Open or select according to current mode when clicking on photo.
-  function handlePhotoClick(event: MouseEvent<HTMLDivElement>) {
+  function handlePhotoClick(event: MouseEvent<HTMLElement>) {
     // If long-press quick peek was recently active, NEVER open photo viewer
     if (Date.now() - lastQuickPeekDismissTimeRef.current < 600) {
       event.preventDefault()
@@ -766,21 +766,11 @@ export const PhotoCard = memo(function PhotoCard({
   return (
     <div
       ref={cardRef}
-      role="button"
-      tabIndex={0}
-      aria-label={data.name || (isVideo ? "Video" : "Photo")}
       className={[
-        "group relative overflow-hidden houdini-smooth-card touch-press-feedback [content-visibility:auto] touch-manipulation cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+        "group relative overflow-hidden houdini-smooth-card touch-press-feedback [content-visibility:auto] touch-manipulation",
         isTouchPressed ? "scale-[0.98] brightness-95" : "",
         shouldAnimateReveal ? "cascade-wave-card" : "",
       ].join(" ")}
-      onClick={handlePhotoClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault()
-          triggerOpen()
-        }
-      }}
       onContextMenu={handlePhotoContextMenu}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -808,6 +798,16 @@ export const PhotoCard = memo(function PhotoCard({
         ["--intrinsic-height" as string]: `${cardHeight}px`,
       }}
     >
+      {!imageError && (
+        <button
+          type="button"
+          onClick={handlePhotoClick}
+          aria-label={data.name || (isVideo ? "Video" : "Photo")}
+          className="absolute inset-0 z-[2] block size-full cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+        >
+          <span className="sr-only">{data.name || (isVideo ? "Open video" : "Open photo")}</span>
+        </button>
+      )}
       {isVideo ? (
         <div
           className="absolute inset-0 flex items-center justify-center overflow-hidden bg-cover bg-center"
@@ -868,7 +868,8 @@ export const PhotoCard = memo(function PhotoCard({
           <div className="absolute inset-0 bg-black/15 pointer-events-none" />
         </div>
       ) : imageError ? (
-        <div
+        <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation()
             failedUrlsRef.current.clear()
@@ -877,21 +878,19 @@ export const PhotoCard = memo(function PhotoCard({
             const fallbackSrc = toProxyMediaUrl(data.thumbnail || data.preview || (isVideo ? null : data.key), true) || data.thumbnail || data.preview || null
             setImageSrc(fallbackSrc)
           }}
-          className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 p-3 text-center text-xs text-muted-foreground bg-muted/80 backdrop-blur-xs cursor-pointer hover:bg-muted/95 active:scale-95 transition-all select-none group/err"
-          role="button"
-          tabIndex={0}
-          aria-label="Image failed to load. Click to retry."
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 p-3 text-center text-xs text-muted-foreground bg-muted/90 cursor-pointer hover:bg-muted active:scale-95 transition-all select-none group/err focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          aria-label="Image failed to load. Activate to retry."
         >
-          <div className="flex size-8 items-center justify-center rounded-full bg-background/80 shadow-xs border border-border/50 group-hover/err:border-primary/50 transition-colors">
-            <RefreshCw className="size-4 text-muted-foreground group-hover/err:rotate-180 group-hover/err:text-primary transition-all duration-300" />
+          <div className="flex size-8 items-center justify-center rounded-full bg-background/90 border border-border/60 group-hover/err:border-primary/50 transition-colors">
+            <RefreshCw className="size-4 text-muted-foreground group-hover/err:text-primary transition-colors" aria-hidden="true" />
           </div>
-          <span className="font-medium text-[11px] leading-tight text-foreground/80">
+          <span className="font-medium text-[11px] leading-tight text-foreground">
             {t("imageLoadFailed") || "Failed to load"}
           </span>
-          <span className="text-[10px] text-muted-foreground/75 underline">
+          <span className="text-[10px] text-muted-foreground underline">
             Tap to retry
           </span>
-        </div>
+        </button>
       ) : (
         <img
           ref={setImgRef}
@@ -939,17 +938,17 @@ export const PhotoCard = memo(function PhotoCard({
           <span>{distanceBadge}</span>
         </div>
       )}
-      {/* Video Duration / Autoplay Living Badge */}
+      {/* Video Duration Badge */}
       {isVideo && (
         <div
-          className={`absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full backdrop-blur-md px-2 py-0.5 text-[11px] font-bold shadow-md border transition-all ${
+          className={`pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold border transition-all ${
             isVideoPlaying && isVideoFrameReady
-              ? "bg-emerald-950/85 text-emerald-300 border-emerald-500/50 shadow-[0_0_12px_rgba(16,185,129,0.35)]"
-              : "bg-black/75 text-white border-white/20 video-living-badge"
+              ? "bg-emerald-950/90 text-emerald-300 border-emerald-500/50"
+              : "bg-black/80 text-white border-white/20"
           }`}
           title={`Video ${videoDuration ? `(${videoDuration})` : ""}`}
         >
-          <Play className={`size-2.5 fill-current ${isVideoPlaying && isVideoFrameReady ? "text-emerald-400 animate-pulse" : "text-emerald-400"}`} />
+          <Play className="size-2.5 fill-current text-emerald-400" aria-hidden="true" />
           <span className="tabular-nums">
             {isVideoPlaying && isVideoFrameReady
               ? `${formatVideoTime(currentSeconds)} / ${videoDuration || formatVideoTime(videoRef.current?.duration || 0)}`
@@ -983,7 +982,7 @@ export const PhotoCard = memo(function PhotoCard({
       {isAdmin && (
         <div
           className={[
-            "absolute top-[6px] right-[6px] z-10 flex size-6 items-center justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100 elastic-pop-badge",
+            "pointer-events-auto absolute top-0 right-0 z-10 flex size-10 items-start justify-end p-1.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100",
             selected || selectionActive || showHover ? "opacity-100" : "",
           ].join(" ")}
           onClick={(event) => event.stopPropagation()}
@@ -991,7 +990,7 @@ export const PhotoCard = memo(function PhotoCard({
           <Checkbox
             aria-label={`Select ${isVideo ? "video" : "photo"} ${data.name}`}
             checked={selected}
-            className="!size-4.5 rounded-full border-0 !bg-white/35 data-[state=checked]:!bg-[#e5e5e5] data-[state=checked]:!text-black [&_svg]:!size-3"
+            className="!size-5 rounded-full border-0 !bg-white/45 data-[state=checked]:!bg-[#e5e5e5] data-[state=checked]:!text-black [&_svg]:!size-3.5"
             onCheckedChange={(checked) => changeSelected(checked === true)}
           />
         </div>
@@ -999,7 +998,7 @@ export const PhotoCard = memo(function PhotoCard({
       {!selectionActive && (
         <div
           className={[
-            "pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.20),rgba(0,0,0,0.05)_24%,rgba(0,0,0,0.10)_58%,rgba(0,0,0,0.50))] opacity-0 transition-opacity duration-300 group-hover:opacity-100",
+            "pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.20),rgba(0,0,0,0.05)_24%,rgba(0,0,0,0.10)_58%,rgba(0,0,0,0.50))] opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-focus-within:opacity-100",
             showHover ? "opacity-100" : "",
           ].join(" ")}
         />
@@ -1030,10 +1029,10 @@ export const PhotoCard = memo(function PhotoCard({
           type="button"
           size="icon-sm"
           className={[
-            "absolute right-2.5 bottom-1 z-10 rounded-full bg-black/40 backdrop-blur-md opacity-0 transition-all duration-200 hover:bg-black/60 group-hover:opacity-100 cursor-pointer",
+            "absolute right-2 bottom-1.5 z-10 size-9 md:size-8 rounded-full bg-black/55 opacity-0 transition-all duration-200 hover:bg-black/75 group-hover:opacity-100 group-focus-within:opacity-100 cursor-pointer",
             data.isPinned
-              ? "text-amber-400 opacity-100 bg-black/60"
-              : ["text-white/90", isMobile ? "pointer-events-none" : ""].join(" "),
+              ? "text-amber-400 opacity-100 bg-black/70"
+              : ["text-white/90", isMobile && !showHover ? "pointer-events-none" : ""].join(" "),
             showHover ? "opacity-100 pointer-events-auto" : "",
           ].join(" ")}
           onClick={(event) => {
@@ -1043,39 +1042,39 @@ export const PhotoCard = memo(function PhotoCard({
           aria-label={data.isPinned ? `Unpin ${data.name} from album` : `Pin ${data.name} to album top`}
           title={data.isPinned ? "Unpin from album" : "Pin to the top of album (Maximum 3 items)"}
         >
-          <PinIcon className={`size-3.5 rotate-45 ${data.isPinned ? "fill-amber-400 text-amber-400" : "text-white"}`} />
+          <PinIcon className={`size-3.5 rotate-45 ${data.isPinned ? "fill-amber-400 text-amber-400" : "text-white"}`} aria-hidden="true" />
         </Button>
       )}
       {!selectionActive && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-2.5 pr-2.5 pb-2.5 text-white">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] p-2.5 pr-2.5 pb-2.5 text-white">
           <div className="**:duration-300">
             {data.albums && data.albums.length > 0 && (
-              <div className={["mb-1.5 flex flex-wrap items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300", showHover ? "opacity-100" : ""].join(" ")}>
+              <div className={["mb-1.5 flex flex-wrap items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300", showHover ? "opacity-100" : ""].join(" ")}>
                 {data.albums.map((album) => (
                   <span
                     key={album.albumId}
-                    className="inline-flex items-center gap-1 rounded-full bg-black/60 text-amber-300 backdrop-blur-md px-2 py-0.5 text-[11px] font-medium border border-amber-400/35 shadow-sm truncate max-w-[170px]"
+                    className="inline-flex items-center gap-1 rounded-full bg-black/75 text-amber-300 px-2 py-0.5 text-[11px] font-medium border border-amber-400/35 truncate max-w-[170px]"
                     title={`Album: ${album.name}`}
                   >
-                    <FolderIcon className="size-3 text-amber-400 shrink-0 fill-amber-400/20" />
+                    <FolderIcon className="size-3 text-amber-400 shrink-0 fill-amber-400/20" aria-hidden="true" />
                     <span className="truncate">{album.name}</span>
                   </span>
                 ))}
               </div>
             )}
-            <h3 className={["mb-1 truncate text-sm font-medium opacity-0 group-hover:opacity-100", showHover ? "opacity-100" : ""].join(" ")}>
+            <h3 className={["mb-1 truncate text-sm font-medium opacity-0 group-hover:opacity-100 group-focus-within:opacity-100", showHover ? "opacity-100" : ""].join(" ")}>
               {formatPhotoName(data.name)}
             </h3>
             <div className="mb-1 flex justify-start">
-              <span className={["text-xs text-white/85 opacity-0 group-hover:opacity-100", showHover ? "opacity-100" : ""].join(" ")}>
+              <span className={["text-xs text-white/90 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100", showHover ? "opacity-100" : ""].join(" ")}>
                 {formatPhotoTakenDate(data.takenTime, locale)}
               </span>
             </div>
-            <div className={["flex flex-wrap justify-start gap-1 text-xs text-white/85 opacity-0 group-hover:opacity-100", showHover ? "opacity-100" : ""].join(" ")}>
+            <div className={["flex flex-wrap justify-start gap-1 text-xs text-white/90 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100", showHover ? "opacity-100" : ""].join(" ")}>
               <span>{data.typeDesc.toUpperCase()}</span>
               <span> • </span>
               <span>
-                {isVideo ? "720p HD" : `${data.width} × ${data.height}`}
+                {isVideo ? (data.width && data.height ? `${data.width} × ${data.height}` : "Video") : `${data.width} × ${data.height}`}
               </span>
               {
                 isMobile ? (

@@ -5,11 +5,9 @@ import { toast } from "sonner"
 import { WifiOff, Wifi } from "lucide-react"
 
 // Dedicated toast identifier to prevent stacking or notification spam
-export const NETWORK_TOAST_ID = "app-network-status"
-const SLOW_CONNECTION_TOAST_ID = "app-slow-connection"
+const NETWORK_TOAST_ID = "app-network-status"
 
 let isCurrentlyOfflineState = false
-let lastSlowWarningTime = 0
 let lastRestoreNotificationTime = 0
 
 /**
@@ -20,15 +18,6 @@ export function getIsOffline(): boolean {
     return true
   }
   return isCurrentlyOfflineState
-}
-
-/**
- * Manually dismiss any active network connection toast.
- */
-export function dismissNetworkToast(): void {
-  if (typeof window === "undefined") return
-  isCurrentlyOfflineState = false
-  toast.dismiss(NETWORK_TOAST_ID)
 }
 
 /**
@@ -106,23 +95,4 @@ export function notifyConnectionRestored(): void {
       icon: React.createElement(Wifi, { className: "size-4 text-emerald-400" }),
     })
   }
-}
-
-/**
- * Displays a subtle notification if the user's connection is experiencing slow speeds during media loading.
- * Throttled to display at most once every 30 seconds.
- */
-export function notifySlowConnection(): void {
-  if (typeof window === "undefined") return
-
-  const now = Date.now()
-  if (now - lastSlowWarningTime < 30_000) return
-  lastSlowWarningTime = now
-
-  toast.warning("Slow Connection", {
-    id: SLOW_CONNECTION_TOAST_ID,
-    description: "Media buffering may take longer due to slow network conditions.",
-    duration: 4000,
-    icon: React.createElement(Wifi, { className: "size-4 text-amber-400 animate-pulse" }),
-  })
 }

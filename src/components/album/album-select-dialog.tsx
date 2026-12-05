@@ -89,7 +89,7 @@ export function AlbumSelectDialog({ open, onOpenChange, onAlbumSelect, initialSe
         setSelectedAlbumIds((prev) => [...prev, String(createdId)])
       }
 
-      toast.success(t("createSuccess", { defaultMessage: `Album "${name}" created successfully` }))
+      toast.success(t("createSuccess", { name }))
       setNewAlbumName("")
       setCreating(false)
     } catch (err: unknown) {
@@ -107,7 +107,7 @@ export function AlbumSelectDialog({ open, onOpenChange, onAlbumSelect, initialSe
       onConfirm={saveAlbum}
     >
       <div
-        className="flex flex-col gap-3 max-h-[60vh] overflow-auto pb-0.25 select-none"
+        className="flex flex-col gap-3 max-h-[60dvh] overflow-auto pb-0.25 select-none"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
@@ -116,30 +116,31 @@ export function AlbumSelectDialog({ open, onOpenChange, onAlbumSelect, initialSe
           <Button
             type="button"
             variant="outline"
-            className="w-full justify-start gap-2 border-dashed text-sm text-foreground hover:bg-accent"
+            className="w-full min-h-11 sm:min-h-9 h-auto justify-start gap-2 border-dashed text-sm text-foreground hover:bg-accent"
             onClick={() => setCreating(true)}
           >
-            <PlusIcon className="size-4" />
-            <span>+ Create New Album</span>
+            <PlusIcon className="size-4" aria-hidden="true" />
+            <span>Create New Album</span>
           </Button>
         ) : (
-          <div className="flex items-center gap-2 p-2 rounded-lg border bg-muted/30">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded-lg border bg-muted/30">
             <Input
               autoFocus
+              aria-label="New album name"
               value={newAlbumName}
               placeholder={t("namePlaceholder", { defaultMessage: "New album name..." })}
-              className="h-9 text-sm bg-background"
+              className="min-h-10 sm:h-9 text-sm bg-background flex-1 min-w-[140px]"
               onChange={(e) => setNewAlbumName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleCreateNewAlbum()
                 if (e.key === "Escape") setCreating(false)
               }}
             />
-            <Button size="sm" className="h-9 shrink-0 gap-1" onClick={handleCreateNewAlbum}>
-              <CheckIcon className="size-3.5" />
+            <Button size="sm" className="min-h-10 sm:min-h-9 h-auto shrink-0 gap-1" onClick={handleCreateNewAlbum}>
+              <CheckIcon className="size-3.5" aria-hidden="true" />
               <span>Create</span>
             </Button>
-            <Button size="sm" variant="ghost" className="h-9 shrink-0" onClick={() => setCreating(false)}>
+            <Button size="sm" variant="ghost" className="min-h-10 sm:min-h-9 h-auto shrink-0" onClick={() => setCreating(false)}>
               Cancel
             </Button>
           </div>
@@ -187,7 +188,7 @@ export function AlbumSelectDialog({ open, onOpenChange, onAlbumSelect, initialSe
                     <div className="flex items-center gap-2">
                       <ItemTitle className="truncate font-medium">{album.name}</ItemTitle>
                       {isInitiallyInAlbum && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.25 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-1.5 py-0.25 text-[10px] font-semibold text-emerald-800 dark:text-emerald-300 border border-emerald-500/20 shrink-0">
                           In Album
                         </span>
                       )}

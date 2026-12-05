@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useState, type FormEvent } from "react"
 
 import { toast } from "sonner"
 import { Dialog } from "@/components/common/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { userSetUserPassword } from "@/request/user"
 import { useTranslations } from "next-intl"
 
@@ -55,6 +56,7 @@ export function UpdatePassword({ open, onOpenChange }: UpdatePasswordProps) {
 
   // Submit new password for current user.
   async function submitPassword() {
+    if (loading) return
     const nextPassword = password.trim()
     const nextConfirmPassword = confirmPassword.trim()
 
@@ -79,12 +81,17 @@ export function UpdatePassword({ open, onOpenChange }: UpdatePasswordProps) {
       toast.success(t("success") || "Password updated")
       onOpenChange(false)
       resetForm()
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Failed to update password:", err)
-      toast.error(err?.message || "Failed to update password")
+      toast.error(err instanceof Error ? err.message : "Failed to update password")
     } finally {
       setLoading(false)
     }
+  }
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    void submitPassword()
   }
 
   return (
@@ -92,32 +99,48 @@ export function UpdatePassword({ open, onOpenChange }: UpdatePasswordProps) {
       title={t("title")}
       className="w-full sm:max-w-sm"
       open={open}
+      loading={loading}
+      formId="update-password-form"
       showCloseButton={false}
       onOpenChange={handleOpenChange}
-      onConfirm={submitPassword}
     >
-      <div className="grid gap-2">
-        <Input
-          name="new-password"
-          autoComplete="new-password"
-          value={password}
-          placeholder={t("newPassword")}
-          type="password"
-          aria-invalid={Boolean(error)}
-          className="mb-1"
-          onChange={(event) => updatePassword(event.target.value)}
-        />
-        <Input
-          name="new-password"
-          autoComplete="new-password"
-          value={confirmPassword}
-          placeholder={t("confirmPassword")}
-          type="password"
-          aria-invalid={Boolean(error)}
-          onChange={(event) => updateConfirmPassword(event.target.value)}
-        />
-        {error && <p className="text-sm text-destructive">{error}</p>}
-      </div>
+      <form id="update-password-form" onSubmit={handleSubmit} className="grid gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="update-new-password">{t("newPassword")}</Label>
+          <Input
+            id="update-new-password"
+            name="newPassword"
+            autoComplete="new-password"
+            value={password}
+            placeholder={t("newPassword")}
+            type="password"
+            disabled={loading}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "update-password-error" : undefined}
+            onChange={(event) => updatePassword(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="update-confirm-password">{t("confirmPassword")}</Label>
+          <Input
+            id="update-confirm-password"
+            name="confirmPassword"
+            autoComplete="new-password"
+            value={confirmPassword}
+            placeholder={t("confirmPassword")}
+            type="password"
+            disabled={loading}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "update-password-error" : undefined}
+            onChange={(event) => updateConfirmPassword(event.target.value)}
+          />
+        </div>
+        {error && (
+          <p id="update-password-error" role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </form>
     </Dialog>
   )
 }

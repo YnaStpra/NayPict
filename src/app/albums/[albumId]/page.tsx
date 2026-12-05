@@ -33,6 +33,7 @@ import { Archive, ArrowLeftIcon, ArrowUpDown, CalendarDays, ImageIcon, Layers, L
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -460,24 +461,24 @@ export default function Page() {
         <AppSidebar />
         <SidebarInset>
           <header
-            className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b transition-[width,height] ease-linear">
-            <div className="flex min-w-0 items-center gap-2 px-4">
+            className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 border-b transition-[width,height] ease-linear">
+            <div className="flex min-w-0 items-center gap-2 px-2 sm:px-4">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="shrink-0"
+                className="shrink-0 size-10 md:size-8"
                 onClick={() => router.push(isArchived ? "/archive" : "/albums")}
                 aria-label={isArchived ? "Back to archive" : "Back to albums"}
               >
                 <ArrowLeftIcon className="size-4" />
               </Button>
-              <Separator orientation="vertical" className="mr-2 h-4" />
-              <Breadcrumb>
-                <BreadcrumbList>
+              <Separator orientation="vertical" className="mr-1 sm:mr-2 h-4" />
+              <Breadcrumb className="min-w-0">
+                <BreadcrumbList className="flex-nowrap">
                   {isArchived && (
                     <>
-                      <BreadcrumbItem>
+                      <BreadcrumbItem className="hidden sm:inline-flex">
                         <Button
                           variant="link"
                           className="h-auto p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
@@ -486,16 +487,16 @@ export default function Page() {
                           Archive
                         </Button>
                       </BreadcrumbItem>
-                      <BreadcrumbItem>
+                      <BreadcrumbItem className="hidden sm:inline-flex">
                         <span className="text-muted-foreground">/</span>
                       </BreadcrumbItem>
                     </>
                   )}
-                  <BreadcrumbItem>
-                    <BreadcrumbPage className="line-clamp-1 max-w-[200px] text-sm md:max-w-none flex items-center gap-1.5">
-                      <span>{albumDisplayName}</span>
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage className="line-clamp-1 max-w-[140px] sm:max-w-[240px] text-sm md:max-w-none flex items-center gap-1.5">
+                      <span className="truncate">{albumDisplayName}</span>
                       {isArchived && (
-                        <span className="text-[10px] uppercase font-semibold tracking-wider bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded shrink-0">
                           Archived
                         </span>
                       )}
@@ -504,13 +505,13 @@ export default function Page() {
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
-            <div className="flex items-center gap-1.5 px-4 z-30">
+            <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-4 shrink-0 z-30">
               {/* Photo Count Badge beside Infinite Gallery */}
               <div
-                className="flex items-center gap-1.5 bg-muted/70 text-foreground text-xs font-semibold px-2.5 py-1 rounded-lg border border-border/50 select-none shadow-2xs tabular-nums"
+                className="flex items-center gap-1 sm:gap-1.5 bg-muted/70 text-foreground text-xs font-semibold px-2 py-1 rounded-lg border border-border/50 select-none tabular-nums"
                 title={`${totalCount} Photos in Album`}
               >
-                <ImageIcon className="size-3.5 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                <ImageIcon className="size-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <OdometerCounter target={totalCount} duration={900} />
               </div>
 
@@ -522,7 +523,8 @@ export default function Page() {
                       type="button"
                       size="icon"
                       variant="ghost"
-                      className="size-8 p-0 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors duration-150 cursor-pointer"
+                      aria-label={viewMode === "infinite" ? "Switch to Masonry Grid View" : "Switch to Infinite Canvas View"}
+                      className="hidden sm:inline-flex size-8 p-0 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors duration-150 cursor-pointer"
                       onClick={() => setViewMode((prev) => (prev === "masonry" ? "infinite" : "masonry"))}
                     >
                       {viewMode === "infinite" ? (
@@ -547,7 +549,8 @@ export default function Page() {
                         type="button"
                         variant={groupByDate ? "secondary" : "ghost"}
                         size="icon"
-                        className={`size-8 rounded-lg transition-colors duration-150 cursor-pointer ${
+                        aria-label={groupByDate ? "Flatten grouped media" : "Group Media by Date Taken"}
+                        className={`hidden sm:inline-flex size-8 rounded-lg transition-colors duration-150 cursor-pointer ${
                           groupByDate
                             ? "bg-foreground/10 text-foreground border border-border/60"
                             : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -574,7 +577,7 @@ export default function Page() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-8 rounded-lg transition-colors duration-150 cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/60 border border-border/60"
+                          className="size-10 md:size-8 rounded-lg transition-colors duration-150 cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted/60 border border-border/60"
                           aria-label="Sort Album Photos"
                         >
                           <ArrowUpDown className="size-4 stroke-[1.5] shrink-0" />
@@ -588,6 +591,24 @@ export default function Page() {
                 </TooltipProvider>
 
                 <DropdownMenuContent align="end" className="w-64 z-[50]">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold px-2 py-1.5 sm:hidden">
+                    View
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem
+                    className="sm:hidden text-xs font-medium cursor-pointer py-2"
+                    onSelect={() => setViewMode((prev) => (prev === "masonry" ? "infinite" : "masonry"))}
+                  >
+                    {viewMode === "infinite" ? "Switch to Grid View" : "Switch to Canvas View"}
+                  </DropdownMenuItem>
+                  {viewMode === "masonry" && (
+                    <DropdownMenuItem
+                      className="sm:hidden text-xs font-medium cursor-pointer py-2"
+                      onSelect={toggleGroupByDate}
+                    >
+                      {groupByDate ? "Ungroup by Date" : "Group by Date Taken"}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator className="sm:hidden" />
                   <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold px-2 py-1.5">
                     Sort By
                   </DropdownMenuLabel>
@@ -610,7 +631,7 @@ export default function Page() {
                       type="button"
                       size="icon"
                       variant="ghost"
-                      className="size-8 rounded-lg transition-all duration-200 cursor-pointer hover:bg-primary/10 active:scale-95 text-foreground/80 hover:text-primary"
+                      className="size-10 md:size-8 rounded-lg transition-all duration-200 cursor-pointer hover:bg-primary/10 active:scale-95 text-foreground/80 hover:text-primary"
                       onClick={handleShareAlbum}
                       aria-label="Share Album"
                     >
@@ -629,7 +650,7 @@ export default function Page() {
                         type="button"
                         size="icon"
                         variant="ghost"
-                        className="size-8 rounded-lg transition-all duration-200 cursor-pointer hover:bg-sky-500/10 active:scale-95 text-sky-500 dark:text-sky-400"
+                        className="size-10 md:size-8 rounded-lg transition-all duration-200 cursor-pointer hover:bg-sky-500/10 active:scale-95 text-sky-700 dark:text-sky-400"
                         onClick={() => setAlbumDownloadOpen(true)}
                         aria-label="Download Album as ZIP"
                       >
@@ -649,7 +670,7 @@ export default function Page() {
                         type="button"
                         size="icon"
                         variant="ghost"
-                        className="size-8 rounded-lg transition-all duration-200 cursor-pointer hover:bg-emerald-500/10 active:scale-95 text-emerald-500 dark:text-emerald-400"
+                        className="size-10 md:size-8 rounded-lg transition-all duration-200 cursor-pointer hover:bg-emerald-500/10 active:scale-95 text-emerald-700 dark:text-emerald-400"
                         onClick={() => openUpload(albumId)}
                         aria-label="Add Media to Album"
                       >
@@ -663,16 +684,16 @@ export default function Page() {
             </div>
           </header>
           {isArchived && (
-            <div className="mx-3 my-2.5 flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs md:text-sm text-amber-700 dark:text-amber-400">
+            <div className="mx-3 my-2.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs md:text-sm text-amber-800 dark:text-amber-300">
               <div className="flex items-center gap-2 font-medium">
-                <Archive className="size-4 shrink-0 text-amber-500" />
+                <Archive className="size-4 shrink-0 text-amber-700 dark:text-amber-400" />
                 <span>This album is archived. Its photos and videos are hidden from the public gallery.</span>
               </div>
               {isAdmin && (
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 text-xs border-amber-500/40 bg-background/80 hover:bg-amber-500/20 text-foreground"
+                  className="min-h-10 sm:min-h-8 h-auto text-xs border-amber-500/40 bg-background/80 hover:bg-amber-500/20 text-foreground"
                   onClick={handleUnarchiveAlbum}
                 >
                   Unarchive Album
@@ -680,7 +701,7 @@ export default function Page() {
               )}
             </div>
           )}
-          <div className="px-1 md:pl-1 md:pr-0">
+          <main id="main-content" tabIndex={-1} className="px-1 md:pl-1 md:pr-0 pb-24 md:pb-8 focus:outline-none">
             {isBrowser ? (
               viewMode === "infinite" ? (
                 <div className="relative w-full h-[calc(100dvh-3.5rem)] rounded-xl overflow-hidden border bg-background/50">
@@ -730,7 +751,7 @@ export default function Page() {
             ) : (
               <PhotoMasonrySkeleton photos={initialPhotos} />
             )}
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
       <PhotoViewer

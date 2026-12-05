@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl"
 import { Dialog } from "@/components/common/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -65,9 +66,10 @@ export function AlbumAddDialog({ title, onNameConfirm }: AlbumAddDialogProps) {
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-8 rounded-lg"
+                className="size-10 md:size-8 rounded-lg"
+                aria-label={title}
               >
-                <Plus className="size-4" />
+                <Plus className="size-4" aria-hidden="true" />
                 <span className="sr-only">{title}</span>
               </Button>
             </TooltipTrigger>
@@ -76,12 +78,18 @@ export function AlbumAddDialog({ title, onNameConfirm }: AlbumAddDialogProps) {
         </TooltipProvider>
       }
     >
-      <Input
-        value={name}
-        placeholder={t("namePlaceholder")}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={handleInputKeyDown}
-      />
+      <div className="space-y-1.5">
+        <Label htmlFor="new-album-name" className="text-xs font-medium">
+          {t("nameLabel") || "Album Name"}
+        </Label>
+        <Input
+          id="new-album-name"
+          value={name}
+          placeholder={t("namePlaceholder")}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={handleInputKeyDown}
+        />
+      </div>
     </Dialog>
   )
 }

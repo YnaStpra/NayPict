@@ -27,12 +27,12 @@ import { albumAddPhoto, albumDelete, albumList, albumRemovePhoto, albumUnarchive
 import { emitCatalogSync } from "@/lib/catalog-sync"
 import { useArchiveContext } from "@/app/archive/provider"
 import { useApp } from "@/app/provider"
-import { UserTypeEnum } from "@/server/enums/user-enum"
+import { useRequireAdmin } from "@/hooks/use-require-admin"
 import { PhotoMasonrySkeleton } from "@/components/photo/photo-masonry-skeleton"
 import { GalleryBottomStatus } from "@/components/photo/gallery-bottom-status"
 import { AlbumCard } from "@/components/album/album-card"
 import { type AlbumVo } from "@/server/entity/vo/album"
-import { Archive, FolderArchive, ImageIcon, ShieldAlert } from "lucide-react"
+import { Archive, FolderArchive, ImageIcon, Loader2, ShieldAlert } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 const AlbumSelectDialog = dynamic(
@@ -51,8 +51,8 @@ export default function ArchivePage() {
   const isBrowser = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const t = useTranslations()
   const { initialPhotos, initialTotal, initialAlbums } = useArchiveContext()
-  const { userInfo, sidebarOpen, setSidebarOpen, refreshAlbums } = useApp()
-  const isAdmin = userInfo?.type === UserTypeEnum.ADMIN
+  const { sidebarOpen, setSidebarOpen, refreshAlbums } = useApp()
+  const { isAdmin, checkingAuth } = useRequireAdmin({ redirectTo: null })
   const [archivedAlbums, setArchivedAlbums] = useState<AlbumVo[]>(initialAlbums || [])
 
   const {
@@ -242,18 +242,26 @@ export default function ArchivePage() {
       })
   }, [refreshAlbums])
 
+  if (checkingAuth) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
   if (!isAdmin) {
     return (
       <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <AppSidebar />
         <SidebarInset>
-          <div className="flex h-[80vh] flex-col items-center justify-center gap-3 text-center px-4">
+          <main id="main-content" className="flex h-[80vh] flex-col items-center justify-center gap-3 text-center px-4">
             <ShieldAlert className="size-12 text-muted-foreground" />
             <h2 className="text-xl font-bold">Admin Access Required</h2>
             <p className="text-sm text-muted-foreground max-w-sm">
               The Archive area is restricted to gallery administrators.
             </p>
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
     )
@@ -264,7 +272,7 @@ export default function ArchivePage() {
       <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <AppSidebar />
         <SidebarInset>
-          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b transition-[width,height] ease-linear">
+          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 border-b transition-[width,height] ease-linear">
             <div className="flex min-w-0 items-center gap-2 px-4">
               <SidebarTrigger className="-ml-1" />
               <Separator
@@ -275,7 +283,7 @@ export default function ArchivePage() {
                 <BreadcrumbList>
                   <BreadcrumbItem>
                     <BreadcrumbPage className="flex items-center gap-1.5">
-                      <Archive className="size-4 text-amber-500" />
+                      <Archive className="size-4 text-amber-700 dark:text-amber-400" />
                       <span>{t("archive.title") || "Archive"}</span>
                     </BreadcrumbPage>
                   </BreadcrumbItem>
@@ -284,12 +292,12 @@ export default function ArchivePage() {
             </div>
           </header>
 
-          <div className="px-3 md:pl-3 md:pr-2 pb-12 pt-3">
+          <main id="main-content" className="px-3 md:pl-3 md:pr-2 pb-24 md:pb-12 pt-3">
             {isBrowser ? (
               archivedAlbums.length === 0 && photos.length === 0 ? (
                 <div className="flex h-[60vh] flex-col items-center justify-center gap-3 text-center px-4">
                   <div className="size-16 rounded-3xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
-                    <Archive className="size-8 text-amber-500" />
+                    <Archive className="size-8 text-amber-700 dark:text-amber-400" />
                   </div>
                   <h3 className="text-lg font-bold">{t("archive.emptyTitle") || "No Archived Media"}</h3>
                   <p className="text-xs text-muted-foreground max-w-sm">
@@ -302,7 +310,7 @@ export default function ArchivePage() {
                     <section className="space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <div className="flex size-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
+                          <div className="flex size-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400">
                             <FolderArchive className="size-4" />
                           </div>
                           <div>
@@ -372,7 +380,7 @@ export default function ArchivePage() {
             ) : (
               <PhotoMasonrySkeleton photos={initialPhotos} />
             )}
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
 

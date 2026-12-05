@@ -93,19 +93,20 @@ export function DataTable<TData, TValue>({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Input
           placeholder={t("searchPlaceholder")}
+          aria-label={t("searchPlaceholder")}
           value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
           onChange={(event) => table.getColumn("name")?.setFilterValue(event.target.value)}
-          className="max-w-xs"
+          className="w-full sm:max-w-xs"
         />
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 ml-auto">
           {action}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" className="bg-white text-foreground hover:bg-muted">
-                <Columns2 />
+              <Button type="button" variant="outline" className="min-h-10 sm:min-h-9 h-auto">
+                <Columns2 aria-hidden="true" />
                 {t("view")}
               </Button>
             </DropdownMenuTrigger>

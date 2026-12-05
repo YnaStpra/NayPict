@@ -66,15 +66,30 @@ function LenisScrollController() {
 }
 
 export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
+  const [prefersReducedMotion, setPrefersReducedMotion] = React.useState(false)
+
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const sync = () => setPrefersReducedMotion(mq.matches)
+    sync()
+    mq.addEventListener("change", sync)
+    return () => mq.removeEventListener("change", sync)
+  }, [])
+
+  if (prefersReducedMotion) {
+    return <>{children}</>
+  }
+
   return (
     <ReactLenis
       root
       options={{
-        lerp: 0.1, // Organic Apple-style momentum glide on desktop
+        lerp: 0.1,
         duration: 1.1,
         smoothWheel: true,
         wheelMultiplier: 1.0,
-        syncTouch: false, // Critical for 120 FPS: mobile touch scroll is 100% handled by native hardware GPU compositor
+        syncTouch: false, // Touch scroll uses native hardware compositor
         touchMultiplier: 1.0,
         autoResize: true,
         prevent: (node) => {

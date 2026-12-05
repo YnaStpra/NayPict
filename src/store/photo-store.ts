@@ -12,32 +12,41 @@ interface UploadedPhoto extends PhotoVo {
 }
 
 interface PhotoState {
+  viewerOpen: boolean
   uploadOpen: boolean
   uploadAlbumId: string | null
   infoOpen: boolean
   uploadedPhotos: UploadedPhoto[]
   photoCache: Map<string, string>
   pendingFiles: File[] | null
+  setViewerOpen: (open: boolean) => void
   openUpload: (albumId: string | null) => void
   openUploadWithFiles: (files: File[], albumId?: string | null) => void
   clearPendingFiles: () => void
   closeUpload: () => void
   setInfoOpen: (open: boolean) => void
-  toggleInfoOpen: () => void
   addUploadedPhoto: (photo: PhotoVo, albumId: string | null) => void
   takeUploadedPhotos: () => UploadedPhoto[]
   getPhotoCache: (photoId: string) => string | undefined
   setPhotoCache: (photoId: string, src: string) => void
 }
 
-// Read and update global status related to photo upload, infoOpen pass persist Write to local storage.
+// Read and update global status related to photo viewer, upload popup, and sidebar switch.
 const usePhotoStore = create<PhotoState>()(persist((set, get) => ({
+  viewerOpen: false,
   uploadOpen: false,
   uploadAlbumId: null,
   infoOpen: true,
   uploadedPhotos: [],
   photoCache: new Map(),
   pendingFiles: null,
+
+  setViewerOpen: (open) => {
+    set({ viewerOpen: open })
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("naypict:viewer-state", { detail: { open } }))
+    }
+  },
 
   // Open the upload pop-up window, And record the album used when adding new photos this time id.
   openUpload: (albumId) => set({
@@ -59,9 +68,6 @@ const usePhotoStore = create<PhotoState>()(persist((set, get) => ({
 
   // Set the expansion state of the information sidebar.
   setInfoOpen: (open) => set({ infoOpen: open }),
-
-  // Toggle the expanded state of the information sidebar.
-  toggleInfoOpen: () => set({ infoOpen: !get().infoOpen }),
 
   // Record the photos returned after successful upload, Waiting for photo list page consumption.
   addUploadedPhoto: (photo, albumId) => set((state) => ({

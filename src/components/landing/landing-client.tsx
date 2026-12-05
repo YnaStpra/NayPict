@@ -1,17 +1,17 @@
 'use client'
 
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import {
   FolderHeart,
   Image as ImageIcon,
-  ArrowRight,
   MapPin,
   Loader2,
   Eye,
   EyeOff,
+  RotateCw,
 } from 'lucide-react'
 import { NaypictLogo } from '@/components/icons/naypict-logo'
 import { type PhotoVo } from '@/server/entity/vo/photo'
@@ -19,7 +19,6 @@ import { photoLandingList } from '@/request/photo'
 import { saveOfflineCatalog } from '@/lib/offline-catalog'
 import { markThumbnailLoaded } from '@/components/photo/photo-card'
 
-// Dynamic import InfiniteGallery with ssr: false for smooth client canvas initialization
 const InfiniteGallery = dynamic(
   () => import('@/components/gallery/infinite-gallery').then((mod) => mod.InfiniteGallery),
   { ssr: false }
@@ -33,17 +32,30 @@ interface LandingClientProps {
 export function LandingClient({ initialPhotos, initialTotal }: LandingClientProps) {
   const router = useRouter()
   const [photos, setPhotos] = useState<PhotoVo[]>(initialPhotos || [])
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [navigatingTarget, setNavigatingTarget] = useState<string | null>(null)
   const [isZenMode, setIsZenMode] = useState(false)
+  const [viewportTier, setViewportTier] = useState<'mobile' | 'tablet' | 'desktop'>('desktop')
 
-  // Reset loading state if browser navigates back to landing page via bfcache
   useEffect(() => {
     const handlePageShow = () => setNavigatingTarget(null)
     window.addEventListener('pageshow', handlePageShow)
     return () => window.removeEventListener('pageshow', handlePageShow)
   }, [])
 
-  // Seed gallery catalog cache and pre-warm thumbnail memory cache for 0ms zero-skeleton transition into /photos
+  // Responsive canvas sizing across Mobile (<640px), Tablet (640-1024px), Desktop (>1024px)
+  useEffect(() => {
+    const syncTier = () => {
+      const w = window.innerWidth
+      setViewportTier(w < 640 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop')
+    }
+    syncTier()
+    window.addEventListener('resize', syncTier)
+    return () => window.removeEventListener('resize', syncTier)
+  }, [])
+
+  // Seed gallery catalog cache and warm thumbnail memory cache
   useEffect(() => {
     if (photos && photos.length > 0) {
       const total = initialTotal ?? photos.length
@@ -57,23 +69,11 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
     }
   }, [photos, initialTotal])
 
-  // Seamless click-through directly from background canvas photo to photo viewer in /photos
   const handlePhotoClick = useCallback((index: number, photo?: PhotoVo) => {
     if (photo?.photoId) {
       router.push(`/photos?photoId=${photo.photoId}`)
     }
   }, [router])
-
-  // Instantly prefetch primary gallery routes as soon as landing mounts
-  useEffect(() => {
-    router.prefetch('/photos')
-    router.prefetch('/albums')
-    router.prefetch('/map')
-  }, [router])
-
-  // Hardware-Accelerated Spotlight Glow Follower Ref
-  const spotlightRef = useRef<HTMLDivElement>(null)
-  const rafSpotlightRef = useRef<number | null>(null)
 
   // Handle direct photo share URL redirect (e.g. /?photoId=123 -> /photos?photoId=123)
   useEffect(() => {
@@ -81,25 +81,32 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
       const photoId = new URLSearchParams(window.location.search).get('photoId')
       if (photoId) {
         router.replace(`/photos?photoId=${photoId}`)
-        return
       }
     }
   }, [router])
 
-  // Fetch client-side if initialPhotos was empty
-  useEffect(() => {
-    if (initialPhotos && initialPhotos.length > 0) return
-
+  const fetchLandingPhotos = useCallback(() => {
+    setLoading(true)
+    setLoadError(false)
     photoLandingList(70)
       .then((res) => {
-        if (res?.list && res.list.length > 0) {
+        if (res?.list) {
           setPhotos(res.list)
         }
       })
       .catch((err) => {
         console.error('[Landing] Failed to fetch gallery photos:', err)
+        setLoadError(true)
       })
-  }, [initialPhotos])
+      .finally(() => {
+        setLoading(false)
+      })
+  }, [])
+
+  useEffect(() => {
+    if (initialPhotos && initialPhotos.length > 0) return
+    fetchLandingPhotos()
+  }, [initialPhotos, fetchLandingPhotos])
 
   // Keyboard shortcut listener: 'Z' toggles Zen mode, 'Escape' exits Zen mode
   useEffect(() => {
@@ -120,33 +127,6 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isZenMode])
 
-  // Zero-React-Rerender Hardware-Accelerated Spotlight Tracking for Desktop/Pointer
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    const clientX = e.clientX
-    const clientY = e.clientY
-
-    if (rafSpotlightRef.current !== null) {
-      cancelAnimationFrame(rafSpotlightRef.current)
-    }
-
-    rafSpotlightRef.current = requestAnimationFrame(() => {
-      if (spotlightRef.current) {
-        spotlightRef.current.style.transform = `translate3d(${clientX - 325}px, ${clientY - 325}px, 0)`
-        spotlightRef.current.style.opacity = '1'
-      }
-    })
-  }, [])
-
-  const handleMouseLeave = useCallback(() => {
-    if (rafSpotlightRef.current !== null) {
-      cancelAnimationFrame(rafSpotlightRef.current)
-    }
-
-    if (spotlightRef.current) {
-      spotlightRef.current.style.opacity = '0'
-    }
-  }, [])
-
   const displayPhotos = useMemo(() => {
     const list = photos.length > 0 ? photos : initialPhotos
     return list.filter((p) => !p.type?.startsWith('video/'))
@@ -154,54 +134,75 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
 
   const totalCuratedCount = initialTotal || photos.length || 0
 
+  const gallerySizing =
+    viewportTier === 'mobile'
+      ? { density: 10, imageWidth: 128, imageHeight: 128 }
+      : viewportTier === 'tablet'
+      ? { density: 12, imageWidth: 152, imageHeight: 152 }
+      : { density: 15, imageWidth: 175, imageHeight: 175 }
+
   return (
     <main
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      className="relative w-screen h-screen h-[100dvh] overflow-hidden bg-black select-none"
+      id="main-content"
+      tabIndex={-1}
+      className="relative w-full min-h-[100dvh] overflow-x-clip bg-black select-none"
     >
-      {/* Zero-Overhead Hardware-Composited Spotlight Glow Follower (Pointer / Desktop only) */}
-      <div
-        ref={spotlightRef}
-        className="pointer-events-none absolute top-0 left-0 size-[650px] rounded-full opacity-0 transition-opacity duration-300 z-10 will-change-transform hidden lg:block"
-        style={{
-          background: 'radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 45%, transparent 70%)',
-        }}
-      />
+      {/* Interactive Full-Screen Canvas Background */}
+      <div className="fixed inset-0 z-0">
+        {displayPhotos.length > 0 ? (
+          <InfiniteGallery
+            photos={displayPhotos}
+            onPhotoClick={handlePhotoClick}
+            density={gallerySizing.density}
+            imageWidth={gallerySizing.imageWidth}
+            imageHeight={gallerySizing.imageHeight}
+            rounded={10}
+            driftAmount={14}
+            dragSpeed={18}
+            friction={10}
+            className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center gap-3 px-6 text-center">
+            {loading ? (
+              <div className="flex items-center gap-2 text-sm text-neutral-300">
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                <span>Loading gallery canvas...</span>
+              </div>
+            ) : loadError ? (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-neutral-200">Unable to load gallery photos.</p>
+                <button
+                  type="button"
+                  onClick={fetchLandingPhotos}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-medium text-black hover:bg-neutral-200 cursor-pointer"
+                >
+                  <RotateCw className="size-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm text-neutral-300">No public photos available yet.</p>
+            )}
+          </div>
+        )}
 
-      {/* Dynamic 100% Full-Screen Infinite Canvas Background with Touch Momentum */}
-      <div className="absolute inset-0 z-0">
-        <InfiniteGallery
-          photos={displayPhotos}
-          onPhotoClick={handlePhotoClick}
-          density={15}
-          imageWidth={175}
-          imageHeight={175}
-          rounded={10}
-          driftAmount={14}
-          dragSpeed={18}
-          friction={10}
-          className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
-        />
-        {/* Multi-Layer Depth Vignette Mask */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/65 backdrop-blur-[1px] pointer-events-none" />
+        {/* Depth Vignette Mask (no blur over canvas so frames stay crisp) */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/65 pointer-events-none" />
 
-        {/* Ambient Top-Left Dark Scrim: Prevents bright floating photos from washing out editorial typography */}
+        {/* Top-Left Scrim behind editorial typography */}
         <div
           className="pointer-events-none absolute top-0 left-0 w-full max-w-[700px] h-[520px] z-10"
           style={{
             background:
-              'radial-gradient(ellipse 90% 85% at 0% 0%, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.6) 45%, rgba(0, 0, 0, 0.25) 75%, transparent 100%)',
+              'radial-gradient(ellipse 90% 85% at 0% 0%, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.65) 45%, rgba(0, 0, 0, 0.25) 75%, transparent 100%)',
           }}
         />
       </div>
 
-      {/* =========================================================================
-          TOP REGION: Brand, Editorial Typography (Top-Left), & Live Counter (Top-Right)
-          Safe Area Aware on all Mobile, Tablet, and Desktop Devices
-         ========================================================================= */}
+      {/* Top Region */}
       <header
-        className={`fixed top-0 inset-x-0 z-20 px-3.5 sm:px-6 md:px-8 flex items-start justify-between pointer-events-none transition-all duration-500 ease-out ${
+        className={`fixed top-0 inset-x-0 z-20 px-3.5 sm:px-6 md:px-8 flex flex-wrap items-start justify-between gap-3 pointer-events-none transition-all duration-300 ease-out ${
           isZenMode ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
         }`}
         style={{
@@ -210,55 +211,46 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
           paddingRight: 'max(0.875rem, env(safe-area-inset-right, 0.875rem))',
         }}
       >
-        {/* Top-Left: Brand Identity + Editorial Typography Directly Below */}
+        {/* Top-Left: Brand Identity & Headline */}
         <div className="pointer-events-auto flex flex-col items-start gap-2.5 sm:gap-3.5 max-w-sm sm:max-w-md lg:max-w-lg">
-          {/* Brand Pill */}
-          <div className="flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-black/65 border border-white/15 backdrop-blur-xl transition-colors duration-150 hover:border-white/25">
-            <div className="size-5 sm:size-6 rounded-md bg-white/10 flex items-center justify-center p-0.5 sm:p-1 border border-white/15 flex-shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 text-white">
+            <div className="size-6 sm:size-7 rounded-md bg-black/85 flex items-center justify-center p-1 border border-white/20 flex-shrink-0">
               <NaypictLogo className="size-full text-white" strokeWidth={18} />
             </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <span className="text-xs sm:text-sm font-medium tracking-tight text-white">
-                NayPict
-              </span>
-              <div className="w-px h-3 bg-white/20" />
-              <span className="text-[11px] font-mono text-neutral-400">
-                Visual archive
-              </span>
-            </div>
+            <span className="text-sm sm:text-base font-medium tracking-tight text-white">
+              NayPict
+            </span>
           </div>
 
-          {/* Editorial Typography (Placed directly underneath "NayPict Visual Archive") */}
           <div className="space-y-1 sm:space-y-1.5">
-            <h1 className="text-xl sm:text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight text-white leading-[1.08] [text-shadow:_0_2px_12px_rgba(0,0,0,0.95),_0_4px_28px_rgba(0,0,0,0.9)]">
-              Visual Stories,<br />
-              <span className="text-neutral-200 font-normal [text-shadow:_0_2px_12px_rgba(0,0,0,0.95),_0_4px_28px_rgba(0,0,0,0.9)]">
-                Kept in Stillness
+            <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight text-white leading-[1.08] [text-shadow:_0_2px_12px_rgba(0,0,0,0.95)]">
+              Personal Photo &amp;<br />
+              <span className="text-neutral-200 font-normal">
+                Video Archive
               </span>
             </h1>
-            <p className="text-[11px] sm:text-xs md:text-sm text-neutral-200 font-normal leading-relaxed max-w-[290px] sm:max-w-sm md:max-w-md pt-0.5 line-clamp-2 md:line-clamp-none [text-shadow:_0_1px_8px_rgba(0,0,0,0.95)]">
+            <p className="text-xs sm:text-sm text-neutral-200 font-normal leading-relaxed max-w-[290px] sm:max-w-sm md:max-w-md pt-0.5 [text-shadow:_0_1px_8px_rgba(0,0,0,0.95)]">
               Browse the gallery canvas. Select any frame to view the full image.
             </p>
           </div>
         </div>
 
-        {/* Top-Right Curated Counter Pill (Shows accurate total media count) */}
+        {/* Top-Right Item Counter */}
         {totalCuratedCount > 0 && (
-          <div className="pointer-events-auto flex items-center gap-2 px-3 py-1 sm:py-1.5 rounded-full bg-black/65 border border-white/15 backdrop-blur-xl text-neutral-300 text-[11px] sm:text-xs font-mono tabular-nums flex-shrink-0">
-            <span className="inline-flex rounded-full size-1.5 bg-emerald-500 flex-shrink-0" />
+          <div
+            data-dark-surface="true"
+            className="pointer-events-auto flex items-center px-3 py-1.5 rounded-full bg-black/85 border border-white/20 text-neutral-100 text-xs font-mono tabular-nums flex-shrink-0"
+          >
             <span>
-              {totalCuratedCount.toLocaleString()} captures
+              {totalCuratedCount.toLocaleString()} items
             </span>
           </div>
         )}
       </header>
 
-      {/* =========================================================================
-          BOTTOM REGION: Floating Glass Dock (Centered)
-          Responsive across Mobile (<640px), Tablet (640-1024px), Desktop (>1024px)
-         ========================================================================= */}
+      {/* Bottom Floating Navigation Dock */}
       <div
-        className={`fixed bottom-0 inset-x-0 z-20 px-3.5 sm:px-6 md:px-8 flex justify-center pointer-events-none transition-all duration-500 ease-out ${
+        className={`fixed bottom-0 inset-x-0 z-20 px-3.5 sm:px-6 md:px-8 flex justify-center pointer-events-none transition-all duration-300 ease-out ${
           isZenMode ? 'opacity-0 translate-y-6 pointer-events-none' : 'opacity-100 translate-y-0'
         }`}
         style={{
@@ -267,32 +259,28 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
           paddingRight: 'max(0.875rem, env(safe-area-inset-right, 0.875rem))',
         }}
       >
-        {/* Floating Glass Pill Dock (iOS / Dynamic Island Glassmorphism) */}
         <nav
           aria-label="Main gallery navigation"
-          className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 md:p-2 rounded-2xl md:rounded-full bg-black/75 backdrop-blur-2xl border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.85)] hover:border-white/25 transition-colors duration-200 max-w-full"
+          data-dark-surface="true"
+          className="pointer-events-auto flex items-center gap-2 p-1.5 md:p-2 rounded-2xl md:rounded-full bg-black/85 backdrop-blur-xl border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.85)] max-w-full overflow-x-auto no-scrollbar"
         >
-          {/* Primary Action: Explore Gallery */}
+          {/* Primary Action: Open Gallery */}
           <Link
             href="/photos"
             prefetch={true}
             onClick={() => setNavigatingTarget('/photos')}
-            className={`group relative flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl md:rounded-full bg-white text-black font-medium text-xs sm:text-sm hover:bg-neutral-200 active:scale-[0.98] transition-[background-color,opacity,transform] duration-150 cursor-pointer ${
+            className={`group relative flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 py-2 rounded-xl md:rounded-full bg-white text-black font-medium text-xs sm:text-sm hover:bg-neutral-200 active:scale-[0.98] transition-[background-color,opacity,transform] duration-150 cursor-pointer ${
               navigatingTarget && navigatingTarget !== '/photos' ? 'opacity-60 pointer-events-none' : ''
             } ${navigatingTarget === '/photos' ? 'ring-2 ring-white/50 bg-white/90 pointer-events-none' : ''}`}
           >
-            <ImageIcon className="size-4 stroke-[1.5] text-black flex-shrink-0" />
+            <ImageIcon className="size-4 stroke-[1.5] text-black flex-shrink-0" aria-hidden="true" />
             <span className="tracking-tight whitespace-nowrap">
-              <span className="inline sm:hidden">Explore</span>
-              <span className="hidden sm:inline">Explore Gallery</span>
+              <span className="inline sm:hidden">Gallery</span>
+              <span className="hidden sm:inline">Open Gallery</span>
             </span>
-            <div className="flex items-center">
-              {navigatingTarget === '/photos' ? (
-                <Loader2 className="size-3.5 animate-spin text-black" />
-              ) : (
-                <ArrowRight className="size-3.5 opacity-75 group-hover:translate-x-0.5 transition-transform" />
-              )}
-            </div>
+            {navigatingTarget === '/photos' && (
+              <Loader2 className="size-3.5 animate-spin text-black" aria-hidden="true" />
+            )}
           </Link>
 
           {/* Secondary Action: Albums */}
@@ -300,52 +288,49 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
             href="/albums"
             prefetch={true}
             onClick={() => setNavigatingTarget('/albums')}
-            className={`group flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl md:rounded-full text-neutral-300 hover:text-white hover:bg-white/10 active:bg-white/15 text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer ${
+            className={`group flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl md:rounded-full text-neutral-200 hover:text-white hover:bg-white/10 active:bg-white/15 text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer ${
               navigatingTarget && navigatingTarget !== '/albums' ? 'opacity-60 pointer-events-none' : ''
             } ${navigatingTarget === '/albums' ? 'bg-white/15 text-white pointer-events-none' : ''}`}
           >
-            <FolderHeart className="size-4 stroke-[1.5] text-neutral-300 group-hover:text-white transition-colors flex-shrink-0" />
+            <FolderHeart className="size-4 stroke-[1.5] text-neutral-200 group-hover:text-white transition-colors flex-shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">Albums</span>
             {navigatingTarget === '/albums' && (
-              <Loader2 className="size-3.5 animate-spin text-white" />
+              <Loader2 className="size-3.5 animate-spin text-white" aria-hidden="true" />
             )}
           </Link>
 
-          {/* Secondary Action: Map Explorer */}
+          {/* Secondary Action: Map */}
           <Link
             href="/map"
             prefetch={true}
             onClick={() => setNavigatingTarget('/map')}
-            className={`group flex items-center justify-center gap-1.5 sm:gap-2 min-h-[44px] px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl md:rounded-full text-neutral-300 hover:text-white hover:bg-white/10 active:bg-white/15 text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer ${
+            className={`group flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl md:rounded-full text-neutral-200 hover:text-white hover:bg-white/10 active:bg-white/15 text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer ${
               navigatingTarget && navigatingTarget !== '/map' ? 'opacity-60 pointer-events-none' : ''
             } ${navigatingTarget === '/map' ? 'bg-white/15 text-white pointer-events-none' : ''}`}
           >
-            <MapPin className="size-4 stroke-[1.5] text-neutral-300 group-hover:text-white transition-colors flex-shrink-0" />
+            <MapPin className="size-4 stroke-[1.5] text-neutral-200 group-hover:text-white transition-colors flex-shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">Map</span>
             {navigatingTarget === '/map' && (
-              <Loader2 className="size-3.5 animate-spin text-white" />
+              <Loader2 className="size-3.5 animate-spin text-white" aria-hidden="true" />
             )}
           </Link>
 
-          {/* Divider */}
-          <div className="w-px h-5 bg-white/20 mx-0.5" />
+          <div className="w-px h-5 bg-white/20" aria-hidden="true" />
 
-          {/* Zen Mode Button (44x44px minimum touch target for mobile/tablet) */}
+          {/* Zen Mode Button */}
           <button
             type="button"
             onClick={() => setIsZenMode(true)}
-            title="Zen Mode (Hide all controls, press Z or Esc)"
-            aria-label="Toggle Zen Mode"
-            className="size-11 min-w-[44px] min-h-[44px] rounded-xl md:rounded-full text-neutral-400 hover:text-white hover:bg-white/10 active:bg-white/15 transition-colors duration-150 flex items-center justify-center cursor-pointer flex-shrink-0"
+            title="Hide controls (Z or Esc)"
+            aria-label="Hide navigation controls"
+            className="size-11 min-w-[44px] min-h-[44px] rounded-xl md:rounded-full text-neutral-300 hover:text-white hover:bg-white/10 active:bg-white/15 transition-colors duration-150 flex items-center justify-center cursor-pointer flex-shrink-0"
           >
-            <Eye className="size-4 stroke-[1.5]" />
+            <Eye className="size-4 stroke-[1.5]" aria-hidden="true" />
           </button>
         </nav>
       </div>
 
-      {/* =========================================================================
-          ZEN MODE EXIT CONTROLLER (Safe Area Aware on All Devices)
-         ========================================================================= */}
+      {/* Zen Mode Exit Controller */}
       {isZenMode && (
         <div
           className="fixed top-0 inset-x-0 z-30 flex justify-center pointer-events-none animate-in fade-in duration-300"
@@ -355,13 +340,14 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
         >
           <button
             type="button"
+            data-dark-surface="true"
             onClick={() => setIsZenMode(false)}
-            aria-label="Exit Zen Mode and restore navigation"
-            className="pointer-events-auto flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-black/80 hover:bg-black/95 border border-white/20 text-white text-xs font-medium backdrop-blur-2xl shadow-lg transition-[background-color,transform] duration-150 active:scale-97 cursor-pointer"
+            aria-label="Restore navigation controls"
+            className="pointer-events-auto flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-black/90 hover:bg-black border border-white/20 text-white text-xs font-medium shadow-lg transition-[background-color,transform] duration-150 active:scale-97 cursor-pointer"
           >
-            <EyeOff className="size-3.5 text-neutral-400" />
-            <span>Exit Zen Mode</span>
-            <span className="hidden sm:inline-block text-[10px] text-neutral-400 font-mono border border-white/20 px-1.5 py-0.5 rounded">
+            <EyeOff className="size-3.5 text-neutral-300" aria-hidden="true" />
+            <span>Show Navigation</span>
+            <span className="hidden sm:inline-block text-[10px] text-neutral-300 font-mono border border-white/20 px-1.5 py-0.5 rounded">
               Esc
             </span>
           </button>

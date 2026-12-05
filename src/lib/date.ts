@@ -150,19 +150,20 @@ function formatRecycleTime(recycleTime?: string | null, locale = "en") {
   const diff = Math.max(0, Date.now() - time)
   const hour = 60 * 60 * 1000
   const day = 24 * hour
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
 
   if (diff < hour) {
-    return "Within 1 hour"
+    return rtf.format(0, "hour")
   }
 
   if (diff < day) {
-    return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(-Math.floor(diff / hour), "hour")
+    return rtf.format(-Math.floor(diff / hour), "hour")
   }
 
-  return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(-Math.floor(diff / day), "day")
+  return rtf.format(-Math.floor(diff / day), "day")
 }
 
-// Format relative time (e.g. "Just now", "5m ago", "2h ago", "3d ago").
+// Format relative time via Intl.RelativeTimeFormat for multi-locale display.
 function formatRelativeTime(dateStr: string | number | Date | null | undefined, locale = "en"): string {
   if (!dateStr) {
     return ""
@@ -178,21 +179,22 @@ function formatRelativeTime(dateStr: string | number | Date | null | undefined, 
   const diffMin = Math.floor(diffSec / 60)
   const diffHour = Math.floor(diffMin / 60)
   const diffDay = Math.floor(diffHour / 24)
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" })
 
   if (diffSec < 60) {
-    return "Just now"
+    return rtf.format(0, "second")
   }
 
   if (diffMin < 60) {
-    return `${diffMin}m ago`
+    return rtf.format(-diffMin, "minute")
   }
 
   if (diffHour < 24) {
-    return `${diffHour}h ago`
+    return rtf.format(-diffHour, "hour")
   }
 
   if (diffDay < 30) {
-    return `${diffDay}d ago`
+    return rtf.format(-diffDay, "day")
   }
 
   const date = new Date(time)
@@ -203,9 +205,9 @@ function formatRelativeTime(dateStr: string | number | Date | null | undefined, 
   }).format(date)
 }
 
-// Format "X years ago" description in English.
-function formatYearsAgo(yearsAgo: number, _locale?: string): string {
-  return yearsAgo === 1 ? "1 year ago" : `${yearsAgo} years ago`;
+// Format "X years ago" relative description using the active locale.
+function formatYearsAgo(yearsAgo: number, locale = "en"): string {
+  return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(-yearsAgo, "year")
 }
 
 // Read the current browser relative UTC offset minutes, East Eighth District is 480.

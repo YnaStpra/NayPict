@@ -74,7 +74,7 @@ export interface UnblockGuide {
 /**
  * Detect client platform and provide actionable step-by-step instructions to unblock location.
  */
-export function getDeviceUnblockInstructions(): UnblockGuide {
+function getDeviceUnblockInstructions(): UnblockGuide {
   if (typeof window === "undefined" || typeof navigator === "undefined") {
     return {
       browser: "Browser",

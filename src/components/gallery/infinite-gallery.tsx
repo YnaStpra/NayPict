@@ -3,8 +3,7 @@
 
 import * as React from "react"
 import { useCallback, useEffect, useMemo, useRef } from "react"
-import { type PhotoVo } from "@/server/entity/vo/photo"
-import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react"
+import type { PhotoVo } from "@/server/entity/vo/photo"
 
 function createMotionValue(initial: number) {
   let val = initial
@@ -23,8 +22,6 @@ function useMotionValue(initial: number) {
   }
   return ref.current
 }
-
-const useIsStaticRenderer = () => false
 
 export type GalleryImage = {
   src: string
@@ -194,7 +191,6 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const sceneRef = useRef<HTMLDivElement | null>(null)
-  const isStatic = useIsStaticRenderer()
 
   const safeImages: GalleryImage[] = useMemo(() => {
     const seen = new Set<string>()
@@ -458,7 +454,7 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
     const layerPools = new Map<
       number,
       {
-        tileEls: Map<string, HTMLDivElement>
+        tileEls: Map<string, HTMLButtonElement>
         imgEls: Map<string, HTMLImageElement>
       }
     >()
@@ -602,22 +598,28 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
       return cached
     }
 
-    const ensureTile = (t: Tile, layerZBase: number): HTMLDivElement => {
+    const ensureTile = (t: Tile, layerZBase: number): HTMLButtonElement => {
       const pool = getPool(t.octave)
       const key = `${t.cx},${t.cy},${t.slot}`
       const globalKey = `${t.octave}:${key}`
       let el = pool.tileEls.get(key)
 
       const assignedIdx = assignPhotoToTile(globalKey)
-      const currentPhotoId = safeImages[assignedIdx]?.photoId || ""
-      const currentSrc = safeImages[assignedIdx]?.src || ""
-      const currentPhotoIndex = safeImages[assignedIdx]?.photoIndex ?? assignedIdx
+      const assignedImage = safeImages[assignedIdx]
+      const currentPhotoId = assignedImage?.photoId || ""
+      const currentSrc = assignedImage?.src || ""
+      const currentPhotoIndex = assignedImage?.photoIndex ?? assignedIdx
 
       if (!el) {
-        const divEl = document.createElement("div")
+        const divEl = document.createElement("button")
+        divEl.type = "button"
+        divEl.ariaLabel = assignedImage?.alt || "Open gallery photo"
         divEl.style.position = "absolute"
         divEl.style.left = "50%"
         divEl.style.top = "50%"
+        divEl.style.padding = "0"
+        divEl.style.border = "0"
+        divEl.style.background = "rgba(128,128,128,0.12)"
         divEl.style.transformOrigin = "0 0"
         divEl.style.willChange = "transform, opacity"
         divEl.style.pointerEvents = "auto"
@@ -638,7 +640,9 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
 
         const img = document.createElement("img")
         img.src = currentSrc
-        img.alt = ""
+        img.alt = assignedImage?.alt || ""
+        img.width = Math.max(1, Math.round(wPx))
+        img.height = Math.max(1, Math.round(hPx))
         img.decoding = "async"
         img.loading = "eager"
         img.draggable = false
@@ -660,6 +664,7 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
             return
           }
           img.style.visibility = "hidden"
+          divEl.title = "Media unavailable"
         }
 
         const radiusPx = (safeRounded / 20) * (Math.min(wPx, hPx) / 2)
@@ -850,12 +855,6 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
     }
 
     project()
-    if (isStatic) {
-      window.removeEventListener("resize", handleOrientationOrResize)
-      window.removeEventListener("orientationchange", handleOrientationOrResize)
-      ro.disconnect()
-      return
-    }
 
     let raf = 0
     let isLoopRunning = false
@@ -958,7 +957,6 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
     safeImages,
     photos,
     onPhotoClick,
-    isStatic,
     camX,
     camY,
     logZoom,
@@ -986,7 +984,7 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
 
   useEffect(() => {
     const el = containerRef.current
-    if (!el || isStatic) return
+    if (!el) return
 
     let dragging = false
     let hasCaptured = false
@@ -1151,7 +1149,6 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
       el.removeEventListener("touchcancel", onTouchEnd)
     }
   }, [
-    isStatic,
     safeDragSpeed,
     generateCell,
     targetX,
@@ -1192,23 +1189,6 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
   const sceneStyle: React.CSSProperties = {
     position: "absolute",
     inset: 0,
-  }
-
-  const handleZoomIn = () => {
-    resetIdleTimer()
-    targetLogZoom.set(targetLogZoom.get() + 0.6)
-  }
-
-  const handleZoomOut = () => {
-    resetIdleTimer()
-    targetLogZoom.set(targetLogZoom.get() - 0.6)
-  }
-
-  const handleResetZoom = () => {
-    resetIdleTimer()
-    targetLogZoom.set(0)
-    targetX.set(0)
-    targetY.set(0)
   }
 
   return (

@@ -76,11 +76,6 @@ export function getInsightsTopPhotos(limit = 1000): Promise<{
   }>(`/admin/insights/top-photos?limit=${limit}`);
 }
 
-// Fetch all photos with public reactions (Admin only).
-export function getInsightsTopReactions(limit = 50): Promise<InsightsTopReactionPhotoVo[]> {
-  return http.get<InsightsTopReactionPhotoVo[]>(`/admin/insights/reactions/top?limit=${limit}`);
-}
-
 // Reset public reactions for a single photo (Admin only).
 export function resetPhotoReactions(photoId: string): Promise<{ success: boolean }> {
   return http.post<{ success: boolean }>(`/admin/insights/photo/${encodeURIComponent(photoId)}/reactions/reset`, {});

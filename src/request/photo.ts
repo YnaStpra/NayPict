@@ -17,7 +17,6 @@ import {
   type PhotoRestoreBo,
   type PhotoRotateBo,
   type PhotoSetVisibilityBo,
-  type PhotoTakenDateListBo,
 } from "@/server/entity/bo/photo";
 import { type PageVo } from "@/server/entity/vo/common";
 import {
@@ -29,7 +28,6 @@ import {
   type PhotoMultipartPartUrlVo,
   type PhotoOnThisDayVo,
   type PhotoPresignedPhotoUploadUrlsVo,
-  type PhotoTakenDateVo,
   type PhotoVo,
 } from "@/server/entity/vo/photo";
 
@@ -93,11 +91,6 @@ export function photoOnThisDay(params: PhotoOnThisDayBo = {}) {
 // Fetch all photo IDs in random order for client-side random pagination (GET allows edge CDN caching).
 export function photoRandomIdList(params: PhotoRandomIdListBo) {
   return http.get<string[]>('/photo/randomIdList', params as unknown as Record<string, unknown>);
-}
-
-// Query the shooting date and number of existing photos by day (supports GET for edge CDN caching).
-export function photoTakenDateList(params: PhotoTakenDateListBo) {
-  return http.get<PhotoTakenDateVo[]>('/photo/takenDateList', params as unknown as Record<string, unknown>);
 }
 
 
@@ -165,11 +158,6 @@ export function photoDelete(params: PhotoDeleteBo) {
 // Empty Recycle Bin Photos.
 export function photoClear() {
   return http.post<void>('/photo/clear', {});
-}
-
-// Request a short-lived HMAC signed download URL for a photo.
-export function photoDownloadUrl(photoId: string) {
-  return http.post<{ url: string; photoId: string; name: string }>('/photo/download-url', { photoId });
 }
 
 // Auto-detect duplicate photo groups (Admin only).

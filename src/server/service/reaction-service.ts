@@ -17,7 +17,6 @@ import { toMediaUrl, toProxyMediaUrl } from '@/lib/url';
 import { type PhotoReactionAddBo, type ReactionType } from '@/server/entity/bo/reaction';
 import { type PhotoReactionsVo, type ReactionTotalsVo, type UserReactionsVo } from '@/server/entity/vo/reaction';
 import { type InsightsTopReactionPhotoVo } from '@/server/entity/vo/insights';
-import { v4 as uuidv4 } from 'uuid';
 import { cache } from '@/server/infra/cache';
 import BizError from '@/server/error/biz-error';
 import { getArchivedAlbumIds } from '@/server/service/album-service';
@@ -227,7 +226,7 @@ const reactionService = {
 
       // Insert new reaction
       await orm.insert(photoReactionTab).values({
-        id: uuidv4(),
+        id: crypto.randomUUID(),
         photoId,
         visitorId,
         reactionType,

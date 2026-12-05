@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState, type ChangeEvent } from "react"
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 
 import {
   Avatar,
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/sidebar"
 import { ThemeSwitcher } from "@/components/layout/theme-switcher"
 import { EcoModeSwitcher } from "@/components/layout/eco-mode-switcher"
-import { ChevronsUpDownIcon, UserRound, Key, BookOpen, LogOutIcon, LogIn, Keyboard } from "lucide-react"
+import { ChevronsUpDownIcon, UserRound, Key, LogOutIcon, LogIn, Keyboard } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { logout } from "@/request/login"
 import { useApp } from "@/app/provider"
@@ -55,7 +56,6 @@ export function NavUser({
 }: {
   user: {
     name: string
-    /*    email: string*/
     avatar: string
   }
 }) {
@@ -86,20 +86,67 @@ export function NavUser({
   }, [])
 
   if (!userInfo) {
+    if (isCollapsed) {
+      return (
+        <TooltipProvider>
+          <div className="flex flex-col items-center gap-2 py-1">
+            <ThemeSwitcher iconOnly />
+            <EcoModeSwitcher iconOnly />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={openShortcuts}
+                  className="flex size-11 md:size-8 items-center justify-center rounded-lg text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer"
+                  aria-label={t("shortcuts")}
+                >
+                  <Keyboard className="size-4 text-muted-foreground" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">{t("shortcuts")} (?)</TooltipContent>
+            </Tooltip>
+            <PwaInstallButton iconOnly />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Link
+                  href="/login"
+                  className="flex size-11 md:size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs cursor-pointer"
+                  aria-label={t("adminLogin")}
+                >
+                  <LogIn className="size-4" aria-hidden="true" />
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent side="right">{t("adminLogin")}</TooltipContent>
+            </Tooltip>
+          </div>
+        </TooltipProvider>
+      )
+    }
+
     return (
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            size="lg"
-            tooltip="Admin Login"
-            onClick={() => router.push("/login")}
-            className="bg-primary/10 hover:bg-primary/20 text-primary font-medium flex items-center justify-center gap-2 rounded-lg w-full cursor-pointer group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-          >
-            <LogIn className="size-4 shrink-0" />
-            <span className="truncate group-data-[collapsible=icon]:hidden">Admin Login</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      <div className="flex flex-col gap-2 p-2 rounded-xl bg-sidebar-accent/50 border border-sidebar-border/60 text-xs">
+        <ThemeSwitcher />
+        <EcoModeSwitcher />
+        <button
+          type="button"
+          onClick={openShortcuts}
+          className="flex items-center justify-between w-full min-h-11 md:min-h-8 py-1.5 px-2.5 rounded-lg bg-background/60 hover:bg-background text-muted-foreground hover:text-foreground transition-colors border border-border/50 cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            <Keyboard className="size-3.5" aria-hidden="true" />
+            <span>{t("shortcuts")}</span>
+          </span>
+          <kbd className="text-[10px] font-mono px-1 py-0.5 rounded bg-muted border border-border">?</kbd>
+        </button>
+        <PwaInstallButton />
+        <Link
+          href="/login"
+          className="flex items-center justify-center gap-1.5 w-full min-h-11 md:min-h-9 py-1.5 px-3 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors shadow-2xs cursor-pointer"
+        >
+          <LogIn className="size-3.5" aria-hidden="true" />
+          <span>{t("adminLogin")}</span>
+        </Link>
+      </div>
     )
   }
 
@@ -107,10 +154,15 @@ export function NavUser({
 
   // Log out and jump back to login page.
   function logoutUser() {
-    logout().then(() => {
-      router.replace("/login")
-      setUserInfo(null)
-    })
+    logout()
+      .then(() => {
+        router.replace("/login")
+        setUserInfo(null)
+      })
+      .catch((err) => {
+        console.error("Failed to sign out:", err)
+        toast.error(t("signOutFailed"))
+      })
   }
 
   // Open the avatar picture selector.
@@ -136,7 +188,7 @@ export function NavUser({
     setAvatarOpen(true)
   }
 
-  // save avatar key Update global user information later, The display address is given by props calculate.
+  // Save avatar key update to global user state.
   function updateAvatar(avatarKey: string) {
     setUserInfo((prev) => prev ? { ...prev, avatar: avatarKey } : prev)
   }
@@ -144,72 +196,6 @@ export function NavUser({
   // Open the change password pop-up box.
   function openUpdatePassword() {
     setPasswordOpen(true)
-  }
-
-  // Render guest theme switcher & login button for public non-admin visitors
-  if (!userInfo) {
-    if (isCollapsed) {
-      return (
-        <TooltipProvider>
-          <div className="flex flex-col items-center gap-1.5 py-1">
-            <ThemeSwitcher iconOnly />
-            <EcoModeSwitcher iconOnly />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={openShortcuts}
-                  className="flex size-8 items-center justify-center rounded-lg text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer"
-                  aria-label="Keyboard Shortcuts (?)"
-                >
-                  <Keyboard className="size-4 text-muted-foreground" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right">Shortcuts (?)</TooltipContent>
-            </Tooltip>
-            <PwaInstallButton iconOnly />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Link
-                  href="/login"
-                  className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs cursor-pointer"
-                  aria-label="Admin Login"
-                >
-                  <LogIn className="size-4" />
-                </Link>
-              </TooltipTrigger>
-              <TooltipContent side="right">Admin Login</TooltipContent>
-            </Tooltip>
-          </div>
-        </TooltipProvider>
-      )
-    }
-
-    return (
-      <div className="flex flex-col gap-2 p-1.5 rounded-xl bg-sidebar-accent/50 border border-sidebar-border/60 text-xs">
-        <ThemeSwitcher />
-        <EcoModeSwitcher />
-        <button
-          type="button"
-          onClick={openShortcuts}
-          className="flex items-center justify-between w-full py-1.5 px-2.5 rounded-lg bg-background/50 hover:bg-background/80 text-muted-foreground hover:text-foreground transition-colors border border-border/40 cursor-pointer"
-        >
-          <span className="flex items-center gap-1.5">
-            <Keyboard className="size-3.5" />
-            <span>Shortcuts</span>
-          </span>
-          <kbd className="text-[10px] font-mono px-1 py-0.5 rounded bg-muted border border-border">?</kbd>
-        </button>
-        <PwaInstallButton />
-        <Link
-          href="/login"
-          className="flex items-center justify-center gap-1.5 w-full py-1.5 px-3 rounded-lg bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors shadow-2xs cursor-pointer"
-        >
-          <LogIn className="size-3.5" />
-          <span>Admin Login</span>
-        </Link>
-      </div>
-    )
   }
 
   return (
@@ -230,9 +216,8 @@ export function NavUser({
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">{user.name}</span>
-                  {/*<span className="truncate text-xs">{user.email}</span>*/}
                 </div>
-                <ChevronsUpDownIcon className="ml-auto size-4" />
+                <ChevronsUpDownIcon className="ml-auto size-4" aria-hidden="true" />
               </SidebarMenuButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -251,37 +236,36 @@ export function NavUser({
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
-                    {/*<span className="truncate text-xs">{user.email}</span>*/}
                   </div>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <ThemeSwitcher />
-              <EcoModeSwitcher />
+              <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
+                <ThemeSwitcher />
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
+                <EcoModeSwitcher />
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
                 <DropdownMenuItem onClick={openAvatarUpload}>
-                  <UserRound />
+                  <UserRound aria-hidden="true" />
                   {t("changeAvatar")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={openUpdatePassword}>
-                  <Key />
+                  <Key aria-hidden="true" />
                   {t("changePassword")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={openShortcuts}>
-                  <Keyboard className="size-4" />
-                  <span>Shortcuts</span>
+                  <Keyboard className="size-4" aria-hidden="true" />
+                  <span>{t("shortcuts")}</span>
                   <kbd className="ml-auto text-[10px] font-mono px-1 py-0.5 rounded bg-muted border border-border">?</kbd>
                 </DropdownMenuItem>
                 <PwaInstallMenuItem />
-                <DropdownMenuItem>
-                  <BookOpen />
-                  {t("documentation")}
-                </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={logoutUser}>
-                <LogOutIcon />
+                <LogOutIcon aria-hidden="true" />
                 {t("signOut")}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -298,7 +282,6 @@ export function NavUser({
       <AvatarUpload
         open={avatarOpen}
         image={image}
-        name={user.name}
         onOpenChange={setAvatarOpen}
         onAvatarChange={updateAvatar}
       />

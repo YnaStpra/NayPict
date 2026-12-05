@@ -66,10 +66,14 @@ export default function Page() {
   }
 
   // Add storage configuration.
-  function addStorage(storage: StorageInto) {
-    storageAdd(storage).then(() => {
+  async function addStorage(storage: StorageInto) {
+    try {
+      await storageAdd(storage)
       void refreshStorageData()
-    })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add storage.")
+      throw err
+    }
   }
 
   // Open the delete confirmation popup.
@@ -78,7 +82,7 @@ export default function Page() {
     setDeleteOpen(true)
   }
 
-  // Confirm to delete the storage configuration and query the list again..
+  // Confirm to delete the storage configuration and query the list again.
   function confirmDeleteStorage() {
     const storage = deletingStorage
 
@@ -91,9 +95,13 @@ export default function Page() {
       setDeletingStorage(null)
     }, 300)
 
-    storageDelete(storage.storageId).then(() => {
-      void refreshStorageData()
-    })
+    storageDelete(storage.storageId)
+      .then(() => {
+        void refreshStorageData()
+      })
+      .catch((err) => {
+        toast.error(err instanceof Error ? err.message : "Failed to delete storage.")
+      })
   }
 
   // Open the modify storage pop-up box.
@@ -103,7 +111,7 @@ export default function Page() {
   }
 
   // Submit modified storage configuration, Refresh list after success.
-  function editStorage(storage: StorageInto) {
+  async function editStorage(storage: StorageInto) {
     if (!editingStorage) {
       return
     }
@@ -123,24 +131,36 @@ export default function Page() {
       status: storage.status ?? editingStorage.status,
     }
 
-    storageSet(nextStorage).then(() => {
+    try {
+      await storageSet(nextStorage)
       toast.success(t("updated"))
       void refreshStorageData()
-    })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update storage.")
+      throw err
+    }
   }
 
   // Refresh the list after the top storage configuration.
   function setTopStorage(storageId: string) {
-    storageSetTop({ storageId }).then(() => {
-      void refreshStorageData()
-    })
+    storageSetTop({ storageId })
+      .then(() => {
+        void refreshStorageData()
+      })
+      .catch((err) => {
+        toast.error(err instanceof Error ? err.message : "Failed to update storage order.")
+      })
   }
 
   // Refresh the list after switching storage enabled status.
   function toggleStorageStatus(storageId: string) {
-    storageToggleStatus({ storageId }).then(() => {
-      void refreshStorageData()
-    })
+    storageToggleStatus({ storageId })
+      .then(() => {
+        void refreshStorageData()
+      })
+      .catch((err) => {
+        toast.error(err instanceof Error ? err.message : "Failed to toggle storage status.")
+      })
   }
 
   // Processing and modifying the open state of the storage pop-up box.
@@ -176,7 +196,7 @@ export default function Page() {
         <AppSidebar />
         <SidebarInset>
           <header
-            className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b transition-[width,height] ease-linear">
+            className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 border-b transition-[width,height] ease-linear">
             <div className="flex min-w-0 items-center gap-2 px-4">
               <SidebarTrigger className="-ml-1" />
               <Separator
@@ -192,7 +212,7 @@ export default function Page() {
               </Breadcrumb>
             </div>
           </header>
-          <div className="space-y-3 px-4 py-4" >
+          <main id="main-content" tabIndex={-1} className="space-y-3 px-4 py-4 pb-24 md:pb-8 focus:outline-none">
             <DataTable
               columns={columns}
               data={data}
@@ -202,19 +222,19 @@ export default function Page() {
                     variant="outline"
                     type="button"
                     onClick={() => router.push("/admin/cleaner")}
-                    className="gap-1.5 text-xs"
+                    className="gap-1.5 text-xs min-h-10 sm:min-h-9 h-auto"
                   >
-                    <BrushCleaning className="size-3.5 stroke-[1.5] text-muted-foreground" />
+                    <BrushCleaning className="size-3.5 stroke-[1.5] text-muted-foreground" aria-hidden="true" />
                     Storage Cleaner
                   </Button>
-                  <Button type="button" onClick={openAddStorage}>
-                    <Plus />
+                  <Button type="button" onClick={openAddStorage} className="min-h-10 sm:min-h-9 h-auto">
+                    <Plus aria-hidden="true" />
                     {t("add")}
                   </Button>
                 </div>
               }
             ></DataTable>
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
       <StorageAddDialog

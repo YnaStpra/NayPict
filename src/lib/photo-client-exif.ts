@@ -258,53 +258,56 @@ export async function extractClientExif(file: File): Promise<ClientExifResult> {
     }
 
     let takenTime: string | null = null;
-    const dateVal = rawTags.DateTimeOriginal || rawTags.CreateDate || rawTags.ModifyDate;
-
-    if (dateVal instanceof Date && !isNaN(dateVal.getTime())) {
-      // Extract the raw EXIF numbers that exifr read from the file
-      const year = dateVal.getUTCFullYear();
-      const month = String(dateVal.getUTCMonth() + 1).padStart(2, '0');
-      const day = String(dateVal.getUTCDate()).padStart(2, '0');
-      const hour = String(dateVal.getUTCHours()).padStart(2, '0');
-      const min = String(dateVal.getUTCMinutes()).padStart(2, '0');
-      const sec = String(dateVal.getUTCSeconds()).padStart(2, '0');
-
-      // Preserve camera wall-clock shooting time without UTC day-shift rollback
-      takenTime = `${year}-${month}-${day}T${hour}:${min}:${sec}`;
-    } else if (typeof dateVal === 'string') {
-      const match = dateVal.trim().match(/^(\d{4})[:\-](\d{2})[:\-](\d{2})[T\s](\d{2}):(\d{2}):?(\d{2})?/);
-      if (match) {
-        const [, year, month, day, hour, min, sec] = match;
-        const second = sec || '00';
-        takenTime = `${year}-${month}-${day}T${hour}:${min}:${second}`;
-      }
-    }
-
     const data: Record<string, unknown> = {};
-    const setIfValid = (targetKey: string, val: unknown) => {
-      if (val !== undefined && val !== null && val !== '') {
-        data[targetKey] = typeof val === 'object' && 'toString' in val ? String(val) : val;
+
+    if (rawTags) {
+      const dateVal = rawTags.DateTimeOriginal || rawTags.CreateDate || rawTags.ModifyDate;
+
+      if (dateVal instanceof Date && !isNaN(dateVal.getTime())) {
+        // Extract the raw EXIF numbers that exifr read from the file
+        const year = dateVal.getUTCFullYear();
+        const month = String(dateVal.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(dateVal.getUTCDate()).padStart(2, '0');
+        const hour = String(dateVal.getUTCHours()).padStart(2, '0');
+        const min = String(dateVal.getUTCMinutes()).padStart(2, '0');
+        const sec = String(dateVal.getUTCSeconds()).padStart(2, '0');
+
+        // Preserve camera wall-clock shooting time without UTC day-shift rollback
+        takenTime = `${year}-${month}-${day}T${hour}:${min}:${sec}`;
+      } else if (typeof dateVal === 'string') {
+        const match = dateVal.trim().match(/^(\d{4})[:\-](\d{2})[:\-](\d{2})[T\s](\d{2}):(\d{2}):?(\d{2})?/);
+        if (match) {
+          const [, year, month, day, hour, min, sec] = match;
+          const second = sec || '00';
+          takenTime = `${year}-${month}-${day}T${hour}:${min}:${second}`;
+        }
       }
-    };
 
-    setIfValid('Make', rawTags.Make);
-    setIfValid('Model', rawTags.Model);
-    setIfValid('LensMake', rawTags.LensMake);
-    setIfValid('LensModel', rawTags.LensModel);
-    setIfValid('Software', rawTags.Software);
-    setIfValid('ISO', rawTags.ISO ?? rawTags.ISOSpeedRatings);
-    setIfValid('FNumber', rawTags.FNumber ? String(rawTags.FNumber) : null);
-    setIfValid('FocalLength', rawTags.FocalLength ? `${rawTags.FocalLength} mm` : null);
+      const setIfValid = (targetKey: string, val: unknown) => {
+        if (val !== undefined && val !== null && val !== '') {
+          data[targetKey] = typeof val === 'object' && 'toString' in val ? String(val) : val;
+        }
+      };
 
-    if (rawTags.ExposureTime != null) {
-      const et = Number(rawTags.ExposureTime);
-      if (!isNaN(et)) {
-        setIfValid('ExposureTime', et < 1 ? `1/${Math.round(1 / et)}` : String(et));
+      setIfValid('Make', rawTags.Make);
+      setIfValid('Model', rawTags.Model);
+      setIfValid('LensMake', rawTags.LensMake);
+      setIfValid('LensModel', rawTags.LensModel);
+      setIfValid('Software', rawTags.Software);
+      setIfValid('ISO', rawTags.ISO ?? rawTags.ISOSpeedRatings);
+      setIfValid('FNumber', rawTags.FNumber ? String(rawTags.FNumber) : null);
+      setIfValid('FocalLength', rawTags.FocalLength ? `${rawTags.FocalLength} mm` : null);
+
+      if (rawTags.ExposureTime != null) {
+        const et = Number(rawTags.ExposureTime);
+        if (!isNaN(et)) {
+          setIfValid('ExposureTime', et < 1 ? `1/${Math.round(1 / et)}` : String(et));
+        }
       }
-    }
 
-    if (rawTags.ColorSpace) {
-      setIfValid('ColorSpace', String(rawTags.ColorSpace));
+      if (rawTags.ColorSpace) {
+        setIfValid('ColorSpace', String(rawTags.ColorSpace));
+      }
     }
 
     return {

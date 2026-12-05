@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import dynamic from 'next/dynamic'
 import {
   Breadcrumb,
@@ -19,13 +18,15 @@ import {
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/app/provider'
+import { useRequireAdmin } from '@/hooks/use-require-admin'
+import { AlertDialogDestructive } from '@/components/common/alert-destructive'
 import { PullToRefresh } from '@/components/ui/pull-to-refresh'
-import { UserTypeEnum } from '@/server/enums/user-enum'
 import { commentAdminList, commentDelete, commentDeleteReply, commentReply } from '@/request/comment'
 import { photoList } from '@/request/photo'
 import { type CommentAdminVo } from '@/server/entity/vo/comment'
 import { type PhotoVo } from '@/server/entity/vo/photo'
 import {
+  AlertTriangle,
   CornerDownRight,
   Loader2,
   MessageSquare,
@@ -43,8 +44,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useLocale } from 'next-intl'
-import { getThumbHashUrl } from '@/lib/thumb-hash'
-import { toProxyMediaUrl } from '@/lib/url'
+import { MediaThumbnail } from '@/components/common/media-thumbnail'
 import { formatRelativeTime } from '@/lib/date'
 
 const PhotoViewer = dynamic(
@@ -55,10 +55,11 @@ const PhotoViewer = dynamic(
 export default function CommentsManagementPage() {
   const router = useRouter()
   const locale = useLocale()
-  const { userInfo, sidebarOpen, setSidebarOpen } = useApp()
-  const isAdmin = userInfo?.type === UserTypeEnum.ADMIN
+  const { sidebarOpen, setSidebarOpen } = useApp()
+  const { isAdmin, checkingAuth } = useRequireAdmin({ redirectTo: null })
 
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [isInitialized, setIsInitialized] = useState(false)
   const [comments, setComments] = useState<CommentAdminVo[]>([])
   const [total, setTotal] = useState(0)
@@ -75,6 +76,7 @@ export default function CommentsManagementPage() {
   const [replyText, setReplyText] = useState('')
   const [submittingReply, setSubmittingReply] = useState(false)
   const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null)
+  const [confirmAction, setConfirmAction] = useState<{ type: 'comment' | 'reply'; commentId: string } | null>(null)
 
   // Photo viewer modal state
   const [viewerOpen, setViewerOpen] = useState(false)
@@ -84,9 +86,11 @@ export default function CommentsManagementPage() {
   // Fetch comments on mount and filter changes
   useEffect(() => {
     let isMounted = true
-    if (!isAdmin) {
+    if (checkingAuth || !isAdmin) {
       return
     }
+    setLoading(true)
+    setLoadError(null)
 
     commentAdminList({
       page,
@@ -103,6 +107,7 @@ export default function CommentsManagementPage() {
       .catch((err) => {
         if (isMounted) {
           console.error('Failed to load comments for admin:', err)
+          setLoadError('Failed to load comments. Please try again.')
           toast.error('Failed to load comments.')
         }
       })
@@ -116,11 +121,12 @@ export default function CommentsManagementPage() {
     return () => {
       isMounted = false
     }
-  }, [isAdmin, page, pageSize, searchQuery, statusFilter])
+  }, [checkingAuth, isAdmin, page, pageSize, searchQuery, statusFilter])
 
   // Manual refresh handler
   const handleRefresh = () => {
     setLoading(true)
+    setLoadError(null)
     commentAdminList({
       page,
       size: pageSize,
@@ -133,6 +139,7 @@ export default function CommentsManagementPage() {
       })
       .catch((err) => {
         console.error('Failed to refresh comments:', err)
+        setLoadError('Failed to refresh comments. Please try again.')
         toast.error('Failed to refresh comments.')
       })
       .finally(() => {
@@ -167,10 +174,11 @@ export default function CommentsManagementPage() {
   // Handle delete comment
   const handleDeleteComment = async (commentId: string) => {
     if (!isAdmin || deletingCommentId) return
-    if (!window.confirm('Are you sure you want to delete this comment?')) {
-      return
-    }
+    setConfirmAction({ type: 'comment', commentId })
+  }
 
+  const executeDeleteComment = async (commentId: string) => {
+    if (!isAdmin || deletingCommentId) return
     setDeletingCommentId(commentId)
     try {
       await commentDelete({ commentId })
@@ -230,10 +238,10 @@ export default function CommentsManagementPage() {
 
   // Delete Admin Reply
   const handleDeleteReply = async (commentId: string) => {
-    if (!window.confirm('Are you sure you want to remove this reply?')) {
-      return
-    }
+    setConfirmAction({ type: 'reply', commentId })
+  }
 
+  const executeDeleteReply = async (commentId: string) => {
     try {
       await commentDeleteReply({ commentId })
       setComments((prev) =>
@@ -300,19 +308,27 @@ export default function CommentsManagementPage() {
   const totalPages = Math.ceil(total / pageSize)
   const isPageLoading = loading || (!isInitialized && isAdmin)
 
+  if (checkingAuth) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
   if (!isAdmin) {
     return (
       <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <AppSidebar />
         <SidebarInset>
-          <div className="flex h-screen flex-col items-center justify-center p-6 text-center">
+          <main id="main-content" className="flex h-screen flex-col items-center justify-center p-6 text-center">
             <ShieldAlert className="size-12 text-destructive mb-3" />
             <h2 className="text-xl font-bold">Access Restricted</h2>
             <p className="text-sm text-muted-foreground mt-1 mb-4">
               You must be logged in as an Administrator to manage comments.
             </p>
-            <Button onClick={() => router.push('/photos')}>Go to Gallery</Button>
-          </div>
+            <Button onClick={() => router.push('/photos')} className="min-h-10 sm:min-h-9">Go to Gallery</Button>
+          </main>
         </SidebarInset>
       </SidebarProvider>
     )
@@ -324,7 +340,7 @@ export default function CommentsManagementPage() {
         <AppSidebar />
         <SidebarInset>
           {/* Top Bar Header */}
-          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 backdrop-blur-md px-4 transition-[width,height] ease-linear">
+          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-4 transition-[width,height] ease-linear">
             <div className="flex min-w-0 items-center gap-2">
               <SidebarTrigger className="-ml-1" />
               <Separator orientation="vertical" className="mr-2 data-vertical:h-4" />
@@ -344,7 +360,7 @@ export default function CommentsManagementPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-1.5 text-xs h-8"
+                className="gap-1.5 text-xs h-10 sm:h-8"
                 onClick={handleRefresh}
                 disabled={loading}
               >
@@ -359,18 +375,18 @@ export default function CommentsManagementPage() {
             onRefresh={handlePullRefresh}
             disabled={viewerOpen || replyingCommentId !== null}
           >
-            <div className="flex-1 space-y-4 p-4 md:p-6 max-w-7xl mx-auto w-full">
+            <main id="main-content" className="flex-1 space-y-4 p-4 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto w-full">
             {/* Filter & Search Bar */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-muted/40 p-3 rounded-xl border">
               {/* Status Filter Tabs */}
-              <div className="flex items-center p-1 rounded-lg bg-background border text-xs font-medium">
+              <div className="flex flex-wrap items-center p-1 rounded-lg bg-background border text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => {
                     setStatusFilter('all')
                     setPage(1)
                   }}
-                  className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 min-h-10 sm:min-h-8 rounded-md transition-colors cursor-pointer ${
                     statusFilter === 'all'
                       ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                       : 'text-muted-foreground hover:text-foreground'
@@ -384,7 +400,7 @@ export default function CommentsManagementPage() {
                     setStatusFilter('unreplied')
                     setPage(1)
                   }}
-                  className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 min-h-10 sm:min-h-8 rounded-md transition-colors cursor-pointer ${
                     statusFilter === 'unreplied'
                       ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                       : 'text-muted-foreground hover:text-foreground'
@@ -398,7 +414,7 @@ export default function CommentsManagementPage() {
                     setStatusFilter('replied')
                     setPage(1)
                   }}
-                  className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 min-h-10 sm:min-h-8 rounded-md transition-colors cursor-pointer ${
                     statusFilter === 'replied'
                       ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                       : 'text-muted-foreground hover:text-foreground'
@@ -414,26 +430,28 @@ export default function CommentsManagementPage() {
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
                   <input
                     type="text"
+                    aria-label="Search comments"
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
-                    placeholder="Search comment, name, media..."
-                    className="w-full h-8 pl-8 pr-7 text-xs rounded-lg border bg-background placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+                    placeholder="Search comment, name, media"
+                    className="w-full h-10 sm:h-8 pl-8 pr-8 text-xs rounded-lg border bg-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   {keyword && (
                     <button
                       type="button"
+                      aria-label="Clear comment search"
                       onClick={() => {
                         setKeyword('')
                         setSearchQuery('')
                         setPage(1)
                       }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 size-7 flex items-center justify-center text-muted-foreground hover:text-foreground"
                     >
-                      <X className="size-3" />
+                      <X className="size-3.5" />
                     </button>
                   )}
                 </div>
-                <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs px-3">
+                <Button type="submit" size="sm" variant="secondary" className="h-10 sm:h-8 text-xs px-3">
                   Search
                 </Button>
               </form>
@@ -446,6 +464,15 @@ export default function CommentsManagementPage() {
                 <span className="text-sm font-medium">
                   Loading comments...
                 </span>
+              </div>
+            ) : loadError ? (
+              <div className="flex flex-col items-center justify-center py-20 text-center border border-destructive/30 rounded-2xl bg-destructive/5 p-6 gap-3">
+                <AlertTriangle className="size-8 text-destructive" />
+                <p className="text-sm font-medium text-destructive">{loadError}</p>
+                <Button type="button" variant="outline" size="sm" onClick={handleRefresh} className="h-10 sm:h-8 gap-1.5 text-xs">
+                  <RefreshCw className="size-3.5" />
+                  <span>Try Again</span>
+                </Button>
               </div>
             ) : comments.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-24 text-center border rounded-2xl bg-muted/20 p-6">
@@ -471,55 +498,26 @@ export default function CommentsManagementPage() {
                     className="flex flex-col sm:flex-row items-start gap-4 p-4 rounded-xl border bg-card hover:bg-muted/10 transition-colors shadow-xs"
                   >
                     {/* Photo Thumbnail */}
-                    <div
+                    <button
+                      type="button"
                       onClick={() => handlePreviewPhoto(item)}
-                      className="group relative size-20 sm:size-24 rounded-lg overflow-hidden shrink-0 bg-neutral-950 border border-border/60 cursor-pointer flex items-center justify-center"
+                      aria-label={`View media ${item.photoName || ''}`}
+                      className="group relative size-20 sm:size-24 rounded-lg overflow-hidden shrink-0 bg-neutral-950 border border-border/60 cursor-pointer flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       title="Click to view media"
-                      style={
-                        item.thumbHash
-                          ? {
-                              backgroundImage: `url("${getThumbHashUrl(item.thumbHash)}")`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
-                            }
-                          : undefined
-                      }
                     >
-                      {item.thumbHash && (
-                        <img
-                          src={getThumbHashUrl(item.thumbHash)}
-                          alt=""
-                          className="absolute inset-0 size-full object-cover blur-xs scale-110"
-                          aria-hidden
-                        />
-                      )}
-                      {item.photoThumbnail || item.photoPreview ? (
-                        <img
-                          src={(item.photoThumbnail || item.photoPreview)!}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          className="absolute inset-0 size-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          onError={(e) => {
-                            const el = e.currentTarget
-                            if (el.src && !el.src.includes('/media/') && item.photoThumbnail) {
-                              el.src = toProxyMediaUrl(item.photoThumbnail)
-                            } else if (item.photoPreview && el.src !== toProxyMediaUrl(item.photoPreview)) {
-                              el.src = toProxyMediaUrl(item.photoPreview)
-                            } else {
-                              el.style.display = 'none'
-                            }
-                          }}
-                        />
-                      ) : (
-                        <div className="size-full flex items-center justify-center bg-muted text-muted-foreground text-[10px]">
-                          Media
-                        </div>
-                      )}
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white z-10">
+                      <MediaThumbnail
+                        src={item.photoThumbnail}
+                        previewSrc={item.photoPreview}
+                        thumbHash={item.thumbHash}
+                        alt={item.photoName || ''}
+                        showVideoBadge={false}
+                        className="size-full"
+                        imgClassName="group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex items-center justify-center text-white z-10">
                         <ExternalLink className="size-4" />
                       </div>
-                    </div>
+                    </button>
 
                     {/* Main Content Area */}
                     <div className="flex-1 min-w-0 space-y-2 w-full">
@@ -544,9 +542,9 @@ export default function CommentsManagementPage() {
                           <button
                             type="button"
                             onClick={() => handlePreviewPhoto(item)}
-                            className="text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors truncate max-w-[200px] border px-2 py-0.5 rounded-md bg-muted/40 cursor-pointer"
+                            className="text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors truncate max-w-[200px] border px-2 py-1 rounded-md bg-muted/40 cursor-pointer"
                           >
-                            📷 {item.photoName}
+                            {item.photoName}
                           </button>
                         )}
                       </div>
@@ -573,20 +571,22 @@ export default function CommentsManagementPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="size-6 text-muted-foreground hover:text-primary rounded"
+                                aria-label="Edit reply"
+                                className="size-9 sm:size-7 text-muted-foreground hover:text-primary rounded"
                                 onClick={() => handleOpenReplyBox(item)}
                                 title="Edit reply"
                               >
-                                <Pencil className="size-3" />
+                                <Pencil className="size-3.5" />
                               </Button>
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="size-6 text-muted-foreground hover:text-destructive rounded"
+                                aria-label="Delete reply"
+                                className="size-9 sm:size-7 text-muted-foreground hover:text-destructive rounded"
                                 onClick={() => handleDeleteReply(item.commentId)}
                                 title="Delete reply"
                               >
-                                <Trash2 className="size-3" />
+                                <Trash2 className="size-3.5" />
                               </Button>
                             </div>
                           </div>
@@ -608,13 +608,14 @@ export default function CommentsManagementPage() {
                             </span>
                           </div>
                           <textarea
+                            aria-label="Admin reply text"
                             value={replyText}
                             onChange={(e) => setReplyText(e.target.value)}
-                            placeholder="Write your admin reply..."
+                            placeholder="Write your admin reply"
                             maxLength={500}
                             rows={2}
                             disabled={submittingReply}
-                            className="w-full text-xs p-2 rounded-md border bg-background resize-none focus:outline-hidden focus:ring-1 focus:ring-primary"
+                            className="w-full text-xs p-2 rounded-md border bg-background resize-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           />
                           <div className="flex items-center justify-end gap-2">
                             <Button
@@ -716,7 +717,7 @@ export default function CommentsManagementPage() {
                 </div>
               </div>
             )}
-          </div>
+          </main>
         </PullToRefresh>
         </SidebarInset>
       </SidebarProvider>
@@ -728,6 +729,30 @@ export default function CommentsManagementPage() {
         index={viewerIndex}
         onBack={() => setViewerOpen(false)}
         onBrowserBack={() => setViewerOpen(false)}
+      />
+
+      <AlertDialogDestructive
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null)
+        }}
+        title={confirmAction?.type === 'reply' ? 'Remove Admin Reply?' : 'Delete Comment?'}
+        description={
+          confirmAction?.type === 'reply'
+            ? 'This will remove your published admin reply from this comment.'
+            : 'This will permanently delete this visitor comment.'
+        }
+        confirmText={confirmAction?.type === 'reply' ? 'Remove Reply' : 'Delete Comment'}
+        onConfirm={() => {
+          const pending = confirmAction
+          setConfirmAction(null)
+          if (!pending) return
+          if (pending.type === 'comment') {
+            void executeDeleteComment(pending.commentId)
+          } else {
+            void executeDeleteReply(pending.commentId)
+          }
+        }}
       />
     </>
   )

@@ -32,6 +32,8 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
   const [comments, setComments] = useState<CommentVo[]>([]);
   // Initial loading state while fetching comments.
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
   // Cloudflare Turnstile token.
   const [turnstileToken, setTurnstileToken] = useState<string>("");
   // Commenter name input value (initialized from localStorage).
@@ -98,6 +100,8 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
     // Reset form initialization timestamp on photo change
     setFormLoadedAt(Date.now());
 
+    setIsLoading(true);
+    setLoadError(null);
     // 1. Initial comments fetch
     commentList(photoId)
       .then((data) => {
@@ -108,6 +112,7 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
       .catch(() => {
         if (isMounted) {
           setComments([]);
+          setLoadError("Failed to load comments.");
         }
       })
       .finally(() => {
@@ -493,11 +498,11 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
     <div className="flex flex-col flex-1 h-full min-h-0 px-4 py-2 text-left" onPointerDown={(e) => e.stopPropagation()}>
       {/* Header with comment count */}
       <div className="flex items-center justify-between pb-2 shrink-0">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-white/50 tracking-wider uppercase">
-          <MessageSquareIcon className="size-3.5 text-white/60" />
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-white/80">
+          <MessageSquareIcon className="size-3.5 text-white/80" aria-hidden="true" />
           <span>Comments</span>
         </div>
-        <span className="text-[11px] font-medium text-white/60 bg-white/10 px-2 py-0.5 rounded-full">
+        <span className="text-[11px] font-medium text-white/80 bg-white/10 px-2 py-0.5 rounded-full tabular-nums">
           {comments.length}
         </span>
       </div>
@@ -508,20 +513,35 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
         className="flex-1 min-h-[150px] space-y-2.5 overflow-y-auto pr-1 py-1 text-xs overscroll-contain scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent"
       >
         {isLoading && (
-          <div className="flex items-center justify-center py-10 text-white/50 gap-2">
-            <Loader2Icon className="size-4 animate-spin" />
+          <div className="flex items-center justify-center py-10 text-white/75 gap-2">
+            <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
             <span>Loading comments...</span>
           </div>
         )}
 
-        {!isLoading && comments.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-12 text-center text-white/40 gap-2">
-            <MessageSquareIcon className="size-8 stroke-1 text-white/25" />
-            <p className="text-xs italic">No comments yet. Be the first to share your thoughts!</p>
+        {!isLoading && loadError && (
+          <div className="flex flex-col items-center justify-center py-10 text-center gap-2.5">
+            <p className="text-xs text-rose-300">{loadError}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="text-xs border-white/20 bg-white/10 hover:bg-white/20 text-white"
+            >
+              Retry
+            </Button>
           </div>
         )}
 
-        {!isLoading &&
+        {!isLoading && !loadError && comments.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-12 text-center text-white/70 gap-2">
+            <MessageSquareIcon className="size-8 stroke-1 text-white/40" aria-hidden="true" />
+            <p className="text-xs">No comments yet. Be the first to leave a note.</p>
+          </div>
+        )}
+
+        {!isLoading && !loadError &&
           comments.map((item) => (
             <div
               key={item.commentId}
@@ -754,34 +774,36 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
         </div>
 
         <div>
-          <div className="flex items-center justify-between pb-1 text-[11px] font-medium text-white/70">
-            <span>Your Name</span>
+          <div className="flex items-center justify-between pb-1 text-[11px] font-medium text-white/80">
+            <label htmlFor="comment-author-name">Your Name</label>
             <span className="text-amber-300 text-[10px]">* Required</span>
           </div>
           <input
+            id="comment-author-name"
             ref={nameInputRef}
             type="text"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Enter your name (Required)"
+            placeholder="Enter your name"
             maxLength={50}
             disabled={isSubmitting}
-            className="w-full rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 transition-all"
+            className="w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs text-white placeholder:text-white/55 focus:border-white/40 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 transition-all"
           />
         </div>
 
         <div>
-          <div className="flex items-center justify-between pb-1 text-[11px] font-medium text-white/70">
-            <span>Comment</span>
+          <div className="flex items-center justify-between pb-1 text-[11px] font-medium text-white/80">
+            <label htmlFor="comment-body">Comment</label>
             <span className="text-amber-300 text-[10px]">* Required</span>
           </div>
           <textarea
+            id="comment-body"
             ref={contentInputRef}
             required
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Write your comment (Required)... (Ctrl+Enter to send)"
+            placeholder="Write a comment... (Ctrl+Enter to send)"
             maxLength={500}
             rows={2}
             disabled={isSubmitting}
@@ -790,7 +812,7 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
                 handleSubmit(e);
               }
             }}
-            className="w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none focus:ring-1 focus:ring-white/40 resize-none min-h-[58px] disabled:opacity-50 transition-all"
+            className="w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs text-white placeholder:text-white/55 focus:border-white/40 focus:outline-none focus:ring-1 focus:ring-white/40 resize-none min-h-[58px] disabled:opacity-50 transition-all"
           />
         </div>
 
@@ -806,7 +828,7 @@ export function PhotoComments({ photoId }: PhotoCommentsProps) {
             type="submit"
             size="sm"
             disabled={isSubmitting || !name.trim() || !content.trim()}
-            className="gap-1.5 bg-white/20 text-white hover:bg-white/30 border border-white/20 text-xs font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 transition-all h-7.5 px-3.5 rounded-lg"
+            className="gap-1.5 bg-white/20 text-white hover:bg-white/30 border border-white/20 text-xs font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 transition-all min-h-10 sm:min-h-8 h-auto px-4 rounded-lg"
           >
             {isSubmitting ? (
               <>

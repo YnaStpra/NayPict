@@ -24,7 +24,7 @@ interface StorageAddDialogProps {
   open: boolean
   storage?: StorageVo | null
   onOpenChange: (open: boolean) => void
-  onStorageConfirm: (storage: StorageInto) => void
+  onStorageConfirm: (storage: StorageInto) => void | Promise<void>
 }
 
 // Create storage form initial value.
@@ -68,6 +68,7 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
   const [form, setForm] = useState<StorageAddForm>(() => createStorageForm(storage))
   // errors Save current form field validation errors.
   const [errors, setErrors] = useState<StorageAddFormErrors>({})
+  const [saving, setSaving] = useState(false)
 
   const isS3 = form.type === StorageTypeEnum.S3
   // Type is always S3-compatible; locking is not needed.
@@ -158,26 +159,33 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
     return Object.keys(nextErrors).length === 0
   }
 
-  // Submit storage configuration to parent component.
-  function submitStorage() {
+  // Submit storage configuration to parent component and keep open on error.
+  async function submitStorage() {
     const name = form.name.trim()
 
     if (!validateForm()) {
       return
     }
 
-    onStorageConfirm({
-      ...form,
-      storageId: storage?.storageId ?? "",
-      name,
-      domain: isS3 ? form.domain?.trim() || null : null,
-      bucket: isS3 ? form.bucket?.trim() || null : null,
-      region: isS3 ? form.region?.trim() || null : null,
-      endpoint: isS3 ? form.endpoint?.trim() || null : null,
-      accessKey: isS3 ? form.accessKey?.trim() || null : null,
-      secretKey: isS3 ? form.secretKey?.trim() || null : null,
-    })
-    handleOpenChange(false)
+    setSaving(true)
+    try {
+      await onStorageConfirm({
+        ...form,
+        storageId: storage?.storageId ?? "",
+        name,
+        domain: isS3 ? form.domain?.trim() || null : null,
+        bucket: isS3 ? form.bucket?.trim() || null : null,
+        region: isS3 ? form.region?.trim() || null : null,
+        endpoint: isS3 ? form.endpoint?.trim() || null : null,
+        accessKey: isS3 ? form.accessKey?.trim() || null : null,
+        secretKey: isS3 ? form.secretKey?.trim() || null : null,
+      })
+      handleOpenChange(false)
+    } catch {
+      // Caller surfaces toast; preserve form state for correction.
+    } finally {
+      setSaving(false)
+    }
   }
 
   // Handle pop-up window opening status changes.
@@ -199,14 +207,16 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
       title={title}
       className="w-full sm:max-w-sm"
       open={open}
+      loading={saving}
       onOpenChange={handleOpenChange}
       onConfirm={submitStorage}
       preventMobileAutoFocus
     >
       <div className="grid gap-4">
-        <div className="grid gap-2">
-          <label className="text-sm font-medium">{t("name")}</label>
+        <div className="grid gap-1.5">
+          <label htmlFor="storage-name" className="text-sm font-medium">{t("name")}</label>
           <Input
+            id="storage-name"
             value={form.name}
             placeholder={t("namePlaceholder")}
             aria-invalid={Boolean(errors.name)}
@@ -215,10 +225,10 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
           {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
         </div>
 
-        <div className="grid gap-2">
-          <label className="text-sm font-medium">{t("type")}</label>
+        <div className="grid gap-1.5">
+          <label htmlFor="storage-type" className="text-sm font-medium">{t("type")}</label>
           <Select value={String(form.type)} onValueChange={updateType} disabled={typeLocked}>
-            <SelectTrigger className="w-full" aria-invalid={Boolean(errors.type)} disabled={typeLocked}>
+            <SelectTrigger id="storage-type" className="w-full" aria-invalid={Boolean(errors.type)} disabled={typeLocked}>
               <SelectValue placeholder={t("typePlaceholder")} />
             </SelectTrigger>
             <SelectContent>
@@ -239,8 +249,10 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
 
         {isS3 && (
           <div className="grid gap-3">
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
+              <label htmlFor="storage-domain" className="text-xs font-medium text-muted-foreground">Public Domain (Optional)</label>
               <Input
+                id="storage-domain"
                 value={form.domain ?? ""}
                 placeholder={t("domainPlaceholder")}
                 aria-invalid={Boolean(errors.domain)}
@@ -248,8 +260,10 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
               />
               {errors.domain && <p className="text-sm text-destructive">{errors.domain}</p>}
             </div>
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
+              <label htmlFor="storage-bucket" className="text-xs font-medium text-muted-foreground">{t("bucket")}</label>
               <Input
+                id="storage-bucket"
                 value={form.bucket ?? ""}
                 placeholder={t("bucket")}
                 aria-invalid={Boolean(errors.bucket)}
@@ -257,15 +271,19 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
               />
               {errors.bucket && <p className="text-sm text-destructive">{errors.bucket}</p>}
             </div>
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
+              <label htmlFor="storage-region" className="text-xs font-medium text-muted-foreground">{t("region")}</label>
               <Input
+                id="storage-region"
                 value={form.region ?? ""}
                 placeholder={t("region")}
                 onChange={(event) => updateField("region", event.target.value)}
               />
             </div>
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
+              <label htmlFor="storage-endpoint" className="text-xs font-medium text-muted-foreground">{t("endpoint")}</label>
               <Input
+                id="storage-endpoint"
                 value={form.endpoint ?? ""}
                 placeholder={t("endpoint")}
                 aria-invalid={Boolean(errors.endpoint)}
@@ -273,8 +291,10 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
               />
               {errors.endpoint && <p className="text-sm text-destructive">{errors.endpoint}</p>}
             </div>
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
+              <label htmlFor="storage-access-key" className="text-xs font-medium text-muted-foreground">Access Key</label>
               <Input
+                id="storage-access-key"
                 value={form.accessKey ?? ""}
                 placeholder="Access Key"
                 aria-invalid={Boolean(errors.accessKey)}
@@ -282,11 +302,14 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
               />
               {errors.accessKey && <p className="text-sm text-destructive">{errors.accessKey}</p>}
             </div>
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
+              <label htmlFor="storage-secret-key" className="text-xs font-medium text-muted-foreground">Secret Key</label>
               <Input
+                id="storage-secret-key"
                 value={form.secretKey ?? ""}
                 placeholder="Secret Key"
-                type="text"
+                type="password"
+                autoComplete="new-password"
                 aria-invalid={Boolean(errors.secretKey)}
                 onChange={(event) => updateField("secretKey", event.target.value)}
               />

@@ -6,7 +6,6 @@ import { getLocale, getMessages } from "next-intl/server"
 import { Provider } from "@/app/provider"
 import { PwaRegister } from "@/components/pwa/pwa-register"
 import { SmoothScrollProvider } from "@/components/providers/smooth-scroll-provider"
-import { InstantPageProvider } from "@/components/providers/instant-page-provider"
 import "./globals.css"
 
 const geist = Geist({
@@ -114,7 +113,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   }
 
   return (
-    <html lang={locale} className={`${geist.variable} dark`} suppressHydrationWarning>
+    <html lang={locale} className={geist.variable} suppressHydrationWarning>
       <head>
         {/* Instant zero-FOUC theme resolution before browser paint */}
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
@@ -123,11 +122,13 @@ export default async function RootLayout({ children }: RootLayoutProps) {
           <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />,
           <link key={`pre-${origin}`} rel="preconnect" href={origin} crossOrigin="anonymous" />,
         ])}
-        <link rel="preload" href="/worklets/smooth-corners.js" as="script" />
         <link rel="preload" href="/worklets/skeleton-shimmer.js" as="script" />
         <script src="/scripts/paint-worklets.js" defer />
       </head>
       <body>
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <PwaRegister />
         <NextIntlClientProvider messages={messages}>
           <Provider
@@ -137,9 +138,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
             title={title}
           >
             <SmoothScrollProvider>
-              <InstantPageProvider>
-                {children}
-              </InstantPageProvider>
+              {children}
             </SmoothScrollProvider>
           </Provider>
         </NextIntlClientProvider>

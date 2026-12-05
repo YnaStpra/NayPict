@@ -79,12 +79,12 @@ export function HeroPhotoTransition({
       className="fixed inset-0 z-[80] pointer-events-none overflow-hidden select-none"
       aria-hidden="true"
     >
-      {/* Cinematic Darkening Backdrop */}
+      {/* Darkening Backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.22, ease: "easeOut" }}
-        className="absolute inset-0 bg-black/95 backdrop-blur-md"
+        className="absolute inset-0 bg-black/95"
       />
 
       {/* Hero Expanding Image */}
