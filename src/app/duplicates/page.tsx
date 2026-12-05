@@ -1,9 +1,8 @@
-/* eslint-disable react-hooks/set-state-in-effect, @typescript-eslint/no-unused-vars */
+/* eslint-disable react-hooks/set-state-in-effect */
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,12 +18,12 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { useApp } from '@/app/provider'
-import { UserTypeEnum } from '@/server/enums/user-enum'
+import { useRequireAdmin } from '@/hooks/use-require-admin'
 import { type PhotoDuplicateGroupVo, type PhotoVo } from '@/server/entity/vo/photo'
 import { photoGetDuplicates, photoRecycle } from '@/request/photo'
 import { getThumbHashUrl } from '@/lib/thumb-hash'
 import { toProxyMediaUrl } from '@/lib/url'
-import { Check, CopyCheck, Eye, EyeOff, FolderIcon, Loader2, RefreshCw, Trash2, CheckCircle2, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Check, CopyCheck, Eye, EyeOff, FolderIcon, Loader2, RefreshCw, Trash2, CheckCircle2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import dynamic from 'next/dynamic'
 
@@ -37,10 +36,11 @@ const STORAGE_KEY = 'naypict_ignored_duplicate_groups'
 
 export default function DuplicatesPage() {
   const router = useRouter()
-  const { userInfo, sidebarOpen, setSidebarOpen } = useApp()
-  const isAdmin = userInfo?.type === UserTypeEnum.ADMIN
+  const { sidebarOpen, setSidebarOpen } = useApp()
+  const { isAdmin, checkingAuth } = useRequireAdmin({ redirectTo: null })
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [groups, setGroups] = useState<PhotoDuplicateGroupVo[]>([])
   const [ignoredGroupIds, setIgnoredGroupIds] = useState<Set<string>>(() => {
     if (typeof window !== 'undefined') {
@@ -64,12 +64,14 @@ export default function DuplicatesPage() {
 
   const fetchDuplicates = useCallback(() => {
     setLoading(true)
+    setLoadError(null)
     photoGetDuplicates()
       .then((res) => {
         setGroups(res || [])
       })
       .catch((err) => {
         console.error('Failed to fetch duplicate media groups:', err)
+        setLoadError('Failed to load duplicate media list. Please try again.')
         toast.error('Failed to load duplicate media list.')
       })
       .finally(() => {
@@ -78,12 +80,13 @@ export default function DuplicatesPage() {
   }, [])
 
   useEffect(() => {
+    if (checkingAuth) return
     if (isAdmin) {
       fetchDuplicates()
     } else {
       setLoading(false)
     }
-  }, [isAdmin, fetchDuplicates])
+  }, [checkingAuth, isAdmin, fetchDuplicates])
 
   // Recycle specific photo(s)
   const handleRecyclePhotos = useCallback((photoIds: string[], groupId: string) => {
@@ -166,19 +169,27 @@ export default function DuplicatesPage() {
     setViewerOpen(true)
   }, [])
 
+  if (checkingAuth) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
   if (!isAdmin) {
     return (
       <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <AppSidebar />
         <SidebarInset>
-          <div className="flex h-[80vh] flex-col items-center justify-center gap-3 text-center px-4">
+          <main id="main-content" className="flex h-[80vh] flex-col items-center justify-center gap-3 text-center px-4">
             <ShieldAlert className="size-12 text-destructive" />
             <h1 className="text-xl font-semibold">Access Denied</h1>
             <p className="text-sm text-muted-foreground max-w-sm">
               Duplicate media detection is only available for Admin users.
             </p>
-            <Button onClick={() => router.push('/photos')}>Back to Gallery</Button>
-          </div>
+            <Button onClick={() => router.push('/photos')} className="min-h-10 sm:min-h-9">Back to Gallery</Button>
+          </main>
         </SidebarInset>
       </SidebarProvider>
     )
@@ -193,7 +204,7 @@ export default function DuplicatesPage() {
       <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
         <AppSidebar />
         <SidebarInset>
-          <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b px-4 transition-[width,height] ease-linear">
+          <header className="sticky top-0 z-30 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 bg-background/95 border-b px-4 py-1.5 transition-[width,height] ease-linear">
             <div className="flex items-center gap-2">
               <SidebarTrigger className="-ml-1" />
               <Separator orientation="vertical" className="mr-2 data-vertical:h-4" />
@@ -215,8 +226,8 @@ export default function DuplicatesPage() {
                   variant="outline"
                   size="sm"
                   onClick={handleRestoreIgnored}
-                  className="gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-                  title="Restore hidden/ignored duplicate groups"
+                  className="h-10 sm:h-8 gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  title="Restore hidden or ignored duplicate groups"
                 >
                   <Eye className="size-3.5 text-primary" />
                   <span>Restore {ignoredGroupIds.size} Ignored</span>
@@ -228,7 +239,7 @@ export default function DuplicatesPage() {
                 size="sm"
                 onClick={fetchDuplicates}
                 disabled={loading}
-                className="gap-1.5 text-xs font-medium"
+                className="h-10 sm:h-8 gap-1.5 text-xs font-medium"
               >
                 <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>Rescan</span>
@@ -236,7 +247,7 @@ export default function DuplicatesPage() {
             </div>
           </header>
 
-          <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
+          <main id="main-content" className="p-4 md:p-6 pb-24 md:pb-8 space-y-6 max-w-7xl mx-auto">
             {/* Header info banner */}
             <div className="rounded-xl border bg-card p-5 shadow-2xs">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -246,7 +257,7 @@ export default function DuplicatesPage() {
                     Visual & File-Based Duplicate Media Detector
                   </h1>
                   <p className="text-xs md:text-sm text-muted-foreground mt-1">
-                    Automatically analyzes visual pixel fingerprints (*thumbHash*), file checksums, resolution, and size to detect all duplicate photos and videos without missing any.
+                    Analyzes visual pixel fingerprints (thumbHash), file checksums, resolution, and file size to detect duplicate photos and videos.
                   </p>
                 </div>
                 {!loading && activeGroups.length > 0 && (
@@ -286,9 +297,18 @@ export default function DuplicatesPage() {
                   Scanning and analyzing media appearance...
                 </p>
               </div>
+            ) : loadError ? (
+              <div className="flex h-64 flex-col items-center justify-center gap-3 text-center border border-destructive/30 rounded-xl bg-destructive/5 p-8">
+                <AlertTriangle className="size-10 text-destructive" />
+                <p className="text-sm font-medium text-destructive">{loadError}</p>
+                <Button type="button" variant="outline" size="sm" onClick={fetchDuplicates} className="h-10 sm:h-8 gap-1.5 text-xs">
+                  <RefreshCw className="size-3.5" />
+                  <span>Try Again</span>
+                </Button>
+              </div>
             ) : activeGroups.length === 0 ? (
               <div className="flex h-64 flex-col items-center justify-center gap-3 text-center border rounded-xl bg-card/40 p-8">
-                <CheckCircle2 className="size-12 text-emerald-500" />
+                <CheckCircle2 className="size-12 text-emerald-700 dark:text-emerald-400" />
                 <h2 className="text-base font-semibold">No Duplicate Media Found</h2>
                 <p className="text-xs md:text-sm text-muted-foreground max-w-md">
                   {ignoredGroupIds.size > 0
@@ -336,12 +356,12 @@ export default function DuplicatesPage() {
                         </div>
 
                         {/* Group Actions */}
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <Button
                             type="button"
                             variant="destructive"
                             size="sm"
-                            className="text-xs h-8 gap-1.5"
+                            className="text-xs h-10 sm:h-8 gap-1.5"
                             onClick={() => handleRecyclePhotos(duplicatePhotoIds, group.groupId)}
                           >
                             <Trash2 className="size-3.5" />
@@ -352,7 +372,7 @@ export default function DuplicatesPage() {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="text-xs h-8 gap-1 text-muted-foreground hover:text-foreground"
+                            className="text-xs h-10 sm:h-8 gap-1 text-muted-foreground hover:text-foreground"
                             onClick={() => handleIgnoreGroup(group.groupId)}
                             title="Ignore this group"
                           >
@@ -382,7 +402,7 @@ export default function DuplicatesPage() {
                 })}
               </div>
             )}
-          </div>
+          </main>
         </SidebarInset>
       </SidebarProvider>
 
@@ -439,19 +459,21 @@ function DuplicatePhotoCardItem({
       {/* Primary / Dupe Badge */}
       <div className="absolute top-2 left-2 z-20 pointer-events-none">
         {isPrimary ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-xs">
+          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[10px] font-semibold text-white shadow-xs">
             <Check className="size-3" /> Main Media
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow-xs">
+          <span className="inline-flex items-center gap-1 rounded-md bg-amber-700 px-2 py-0.5 text-[10px] font-semibold text-white shadow-xs">
             Duplicate #{pIdx}
           </span>
         )}
       </div>
 
       {/* Photo Thumbnail Container */}
-      <div
-        className="relative aspect-4/3 w-full bg-neutral-900 cursor-pointer overflow-hidden"
+      <button
+        type="button"
+        aria-label={`Inspect ${photo.name || 'media'}`}
+        className="relative aspect-4/3 w-full bg-neutral-900 cursor-pointer overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onPreview(photo, allGroupPhotos)}
         style={{
           backgroundColor: 'rgba(128, 128, 128, 0.08)',
@@ -497,13 +519,13 @@ function DuplicatePhotoCardItem({
           </div>
         )}
 
-        {/* Hover preview indicator */}
-        <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-10 pointer-events-none">
-          <span className="flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs text-white backdrop-blur-xs font-medium shadow-sm">
+        {/* Hover/focus preview indicator */}
+        <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex items-center justify-center z-10 pointer-events-none">
+          <span className="flex items-center gap-1.5 rounded-full bg-black/80 px-3 py-1 text-xs text-white font-medium shadow-sm">
             <Eye className="size-3.5" /> Inspect Photo
           </span>
         </div>
-      </div>
+      </button>
 
       {/* Photo Metadata */}
       <div className="p-3 text-xs space-y-1 flex-1 flex flex-col justify-between">
@@ -540,7 +562,7 @@ function DuplicatePhotoCardItem({
             type="button"
             variant="outline"
             size="sm"
-            className="w-full text-xs h-7 text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+            className="w-full text-xs h-10 sm:h-8 text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
             onClick={() => onRecycle([photo.photoId], groupId)}
           >
             <Trash2 className="size-3" />

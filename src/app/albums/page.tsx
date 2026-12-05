@@ -146,7 +146,7 @@ export default function Page() {
 
   function deleteAlbum(album: AlbumVo) {
     const previousAlbums = [...albums]
-    // Instantly remove album from local state (0ms UI latency)
+    // Optimistically remove album from local state
     setAlbums((prev) => prev.filter((a) => a.albumId !== album.albumId))
 
     albumDelete({
@@ -164,6 +164,7 @@ export default function Page() {
   }
 
   function archiveAlbum(album: AlbumVo) {
+    const previousAlbums = albums
     setAlbums((prev) => prev.filter((a) => a.albumId !== album.albumId))
     albumArchive({ albumId: album.albumId })
       .then(() => {
@@ -173,6 +174,7 @@ export default function Page() {
       })
       .catch((err: unknown) => {
         console.error("Failed to archive album:", err)
+        setAlbums(previousAlbums)
         toast.error("Failed to archive album.")
       })
   }
@@ -200,7 +202,7 @@ export default function Page() {
     }
 
     const previousAlbums = [...albums]
-    // Instantly update album name in local state (0ms UI latency)
+    // Optimistically update album name in local state
     setAlbums((prev) =>
       prev.map((a) => (a.albumId === album.albumId ? { ...a, name } : a))
     )
@@ -284,7 +286,7 @@ export default function Page() {
                   className="flex items-center gap-1.5 bg-muted/70 text-foreground text-xs font-semibold px-2.5 py-1 rounded-lg border border-border/50 select-none shadow-2xs tabular-nums"
                   title={`${albums.length} Albums`}
                 >
-                  <FolderOpen className="size-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                  <FolderOpen className="size-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
                   <span>{albums.length}</span>
                 </div>
               )}
@@ -296,7 +298,7 @@ export default function Page() {
                       variant="outline"
                       size="sm"
                       onClick={() => setIsReordering(true)}
-                      className="gap-1.5 cursor-pointer text-xs h-8 rounded-lg border-border/60 hover:bg-muted transition-colors duration-150"
+                      className="gap-1.5 cursor-pointer text-xs min-h-10 md:min-h-8 h-auto rounded-lg border-border/60 hover:bg-muted transition-colors duration-150"
                     >
                       <ArrowUpDown className="size-3.5 stroke-[1.5] text-muted-foreground" />
                       <span>{t("reorder") || "Reorder"}</span>
@@ -311,7 +313,7 @@ export default function Page() {
             onRefresh={refreshAlbumData}
             disabled={isReordering || renameOpen || deleteOpen || coverDialogOpen}
           >
-            <div className="px-2 md:pl-3 md:pr-2">
+            <main id="main-content" tabIndex={-1} className="px-2 md:pl-3 md:pr-2 pb-24 md:pb-8 focus:outline-none">
               {isReordering ? (
                 <AlbumReorderGrid
                   albums={albums}
@@ -328,7 +330,7 @@ export default function Page() {
                   onAlbumArchive={isAdmin ? archiveAlbum : undefined}
                 />
               )}
-            </div>
+            </main>
           </PullToRefresh>
         </SidebarInset>
       </SidebarProvider>

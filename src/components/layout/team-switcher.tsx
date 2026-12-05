@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 
 import {
   DropdownMenu,
@@ -14,9 +15,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { useRouter } from "next/navigation"
 import { ChevronsUpDownIcon } from "lucide-react"
-import { NaypictLogo } from "@/components/icons/naypict-logo"
 
 export function TeamSwitcher({
   teams,
@@ -34,7 +33,6 @@ export function TeamSwitcher({
   onTeamChange: (team: { name: string; logo: React.ReactNode }) => void
 }) {
   const { isMobile } = useSidebar()
-  const router = useRouter()
 
   if (!activeTeam) {
     return null
@@ -45,16 +43,18 @@ export function TeamSwitcher({
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarMenuButton
+            asChild
             size="lg"
-            onClick={() => router.push("/photos")}
             className="cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           >
-            <div className="flex aspect-square size-8 items-center justify-center">
-              <NaypictLogo className="size-6 sm:size-7 text-foreground" />
-            </div>
-            <div className="grid flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">{activeTeam.name}</span>
-            </div>
+            <Link href="/photos">
+              <div className="flex aspect-square size-8 items-center justify-center">
+                {activeTeam.logo}
+              </div>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium">{activeTeam.name}</span>
+              </div>
+            </Link>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
@@ -71,12 +71,12 @@ export function TeamSwitcher({
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <div className="flex aspect-square size-8 items-center justify-center">
-                <NaypictLogo className="size-6 sm:size-7 text-foreground" />
+                {activeTeam.logo}
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{activeTeam.name}</span>
               </div>
-              <ChevronsUpDownIcon className="ml-auto" />
+              <ChevronsUpDownIcon className="ml-auto" aria-hidden="true" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent

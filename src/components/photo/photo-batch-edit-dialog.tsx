@@ -572,16 +572,16 @@ export function PhotoBatchEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col p-6 gap-4">
+      <DialogContent className="sm:max-w-lg max-h-[85dvh] flex flex-col p-6 gap-4">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <div className="p-2 rounded-xl bg-primary/10 text-primary">
-              <Sparkles className="size-5" />
+              <Eye className="size-5" aria-hidden="true" />
             </div>
             <div>
-              <DialogTitle className="text-lg font-bold flex items-center gap-2">
+              <DialogTitle className="text-lg font-semibold flex items-center gap-2">
                 <span>Batch Edit Media Metadata</span>
-                <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-primary/15 text-primary border border-primary/30">
+                <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-primary/15 text-primary border border-primary/30 tabular-nums">
                   {photoIds.length} Selected
                 </span>
               </DialogTitle>
@@ -999,8 +999,9 @@ export function PhotoBatchEditDialog({
               <div className="pt-1.5 space-y-2 animate-in fade-in-50 duration-200">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-muted-foreground font-medium">Find Text</label>
+                    <label htmlFor="batch-find-text" className="text-[10px] text-muted-foreground font-medium">Find Text</label>
                     <Input
+                      id="batch-find-text"
                       type="text"
                       placeholder="e.g. DSC_"
                       value={findText}
@@ -1009,8 +1010,9 @@ export function PhotoBatchEditDialog({
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-muted-foreground font-medium">Replace With</label>
+                    <label htmlFor="batch-replace-text" className="text-[10px] text-muted-foreground font-medium">Replace With</label>
                     <Input
+                      id="batch-replace-text"
                       type="text"
                       placeholder="e.g. Photo_"
                       value={replaceText}

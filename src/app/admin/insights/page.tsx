@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState, useMemo } from "react"
-import { useRouter } from "next/navigation"
 import Image from "next/image"
 import dynamic from "next/dynamic"
 import {
@@ -20,7 +19,8 @@ import { AppSidebar } from "@/components/layout/app-sidebar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useApp } from "@/app/provider"
-import { UserTypeEnum } from "@/server/enums/user-enum"
+import { useRequireAdmin } from "@/hooks/use-require-admin"
+import { AlertDialogDestructive } from "@/components/common/alert-destructive"
 import {
   type InsightsChartDataVo,
   type InsightsOverviewVo,
@@ -37,17 +37,16 @@ import {
   resetPhotoReactions,
   resetAllReactions,
 } from "@/request/insights"
-import { userInfo as fetchUserInfo } from "@/request/user"
+import { useLocale } from "next-intl"
 import { photoList } from "@/request/photo"
-import { toProxyMediaUrl } from "@/lib/url"
 import { formatRelativeTime } from "@/lib/date"
+import { MediaThumbnail } from "@/components/common/media-thumbnail"
 import {
   BarChart3,
   Calendar,
   Clock,
   Download,
   Eye,
-  Film,
   Heart,
   Image as ImageIcon,
   Loader2,
@@ -75,97 +74,10 @@ const PhotoViewer = dynamic(
   { ssr: false }
 )
 
-// Safe photo/video thumbnail with CDN error fallback, proxy support, and direct video playback
-function InsightThumbnail({
-  src,
-  alt,
-  type,
-  videoSrc,
-}: {
-  src?: string | null
-  alt: string
-  type?: string | null
-  videoSrc?: string | null
-}) {
-  const isVideo = Boolean(type?.startsWith("video/") || /\.(mp4|webm|mov|m4v|mkv)$/i.test(alt))
-  const [currentSrc, setCurrentSrc] = useState(src || "")
-  const [hasError, setHasError] = useState(false)
-
-  useEffect(() => {
-    setCurrentSrc(src || "")
-    setHasError(false)
-  }, [src])
-
-  const handleError = () => {
-    if (currentSrc && !currentSrc.startsWith("/media/")) {
-      const proxy = toProxyMediaUrl(currentSrc)
-      if (proxy && proxy !== currentSrc) {
-        setCurrentSrc(proxy)
-        return
-      }
-    }
-    setHasError(true)
-  }
-
-  if (hasError || !currentSrc) {
-    if (isVideo && videoSrc) {
-      const videoPosterSrc = videoSrc.includes('#') ? videoSrc : `${videoSrc}#t=0.5`
-      return (
-        <div className="relative size-12 rounded-lg overflow-hidden shrink-0 border border-border/60 bg-neutral-950">
-          <video
-            src={videoPosterSrc}
-            preload="metadata"
-            muted
-            playsInline
-            onLoadedMetadata={(e) => {
-              const v = e.currentTarget
-              if (v.currentTime === 0 && (v.duration > 0.5 || isNaN(v.duration))) {
-                try { v.currentTime = 0.5 } catch {}
-              }
-            }}
-            className="size-full object-cover pointer-events-none"
-          />
-          <div className="absolute bottom-0.5 right-0.5 px-0.5 rounded bg-black/80 text-[8px] text-white flex items-center">
-            <Film className="size-2 text-rose-400" />
-          </div>
-        </div>
-      )
-    }
-
-    return (
-      <div className="size-12 rounded-lg bg-muted flex items-center justify-center shrink-0 border border-border/60 text-muted-foreground">
-        {isVideo ? <Film className="size-5 opacity-40 text-rose-400" /> : <ImageIcon className="size-5 opacity-40" />}
-      </div>
-    )
-  }
-
-  return (
-    <div className="relative size-12 rounded-lg overflow-hidden shrink-0 border border-border/60 bg-muted">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={currentSrc}
-        alt=""
-        aria-label={alt}
-        loading="lazy"
-        onError={handleError}
-        className="size-full object-cover"
-      />
-      {isVideo && (
-        <div className="absolute bottom-0.5 right-0.5 px-0.5 rounded bg-black/80 text-[8px] text-white flex items-center">
-          <Film className="size-2 text-rose-400" />
-        </div>
-      )}
-    </div>
-  )
-}
-
 export default function AdminInsightsPage() {
-  const router = useRouter()
-  const { userInfo, setUserInfo, sidebarOpen, setSidebarOpen } = useApp()
-  const isAdmin = userInfo?.type === UserTypeEnum.ADMIN
-
-  // Authentication check state
-  const [checkingAuth, setCheckingAuth] = useState(!userInfo)
+  const locale = useLocale()
+  const { sidebarOpen, setSidebarOpen } = useApp()
+  const { isAdmin, checkingAuth } = useRequireAdmin()
 
   // Insights statistics states
   const [overview, setOverview] = useState<InsightsOverviewVo | null>(null)
@@ -180,6 +92,12 @@ export default function AdminInsightsPage() {
   const [loading, setLoading] = useState(true)
   const [chartLoading, setChartLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [confirmModal, setConfirmModal] = useState<
+    | { type: "insights" }
+    | { type: "allReactions" }
+    | { type: "photoReactions"; photoId: string; photoName: string }
+    | null
+  >(null)
 
   // Single-photo insights dialog state
   const [selectedPhotoIdForInsights, setSelectedPhotoIdForInsights] = useState<string | null>(null)
@@ -189,28 +107,6 @@ export default function AdminInsightsPage() {
   const [viewerOpen, setViewerOpen] = useState(false)
   const [viewerPhotos, setViewerPhotos] = useState<PhotoVo[]>([])
   const [viewerIndex, setViewerIndex] = useState(0)
-
-  // 1. Authenticate Admin session on mount
-  useEffect(() => {
-    if (!userInfo) {
-      fetchUserInfo()
-        .then((info) => {
-          if (info && info.type === UserTypeEnum.ADMIN) {
-            setUserInfo(info)
-          } else {
-            router.replace("/login")
-          }
-        })
-        .catch(() => {
-          router.replace("/login")
-        })
-        .finally(() => {
-          setCheckingAuth(false)
-        })
-    } else if (userInfo.type !== UserTypeEnum.ADMIN) {
-      router.replace("/login")
-    }
-  }, [userInfo, setUserInfo, router])
 
   // 2. Fetch all overview data once authenticated
   const loadAllData = () => {
@@ -258,10 +154,11 @@ export default function AdminInsightsPage() {
   const [resetting, setResetting] = useState(false)
 
   // Reset all insights statistics and interaction records
-  const handleResetInsights = async () => {
-    if (!window.confirm("Are you sure you want to reset all insights and view statistics? This will clear all historical view and interaction counts.")) {
-      return
-    }
+  const handleResetInsights = () => {
+    setConfirmModal({ type: "insights" })
+  }
+
+  const executeResetInsights = async () => {
     setResetting(true)
     try {
       await resetInsights()
@@ -278,11 +175,12 @@ export default function AdminInsightsPage() {
   }
 
   // Reset reactions for a specific photo
-  const handleResetPhotoReactions = async (photoId: string, photoName: string, e: React.MouseEvent) => {
+  const handleResetPhotoReactions = (photoId: string, photoName: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!window.confirm(`Are you sure you want to reset all reactions for "${photoName}"? This will clear all visitor emojis and likes for this item.`)) {
-      return
-    }
+    setConfirmModal({ type: "photoReactions", photoId, photoName })
+  }
+
+  const executeResetPhotoReactions = async (photoId: string, photoName: string) => {
     try {
       await resetPhotoReactions(photoId)
       toast.success(`Reactions for "${photoName}" have been reset.`)
@@ -296,10 +194,11 @@ export default function AdminInsightsPage() {
   }
 
   // Reset all reactions across the gallery
-  const handleResetAllReactions = async () => {
-    if (!window.confirm("Are you sure you want to reset ALL visitor reactions across all photos and videos in the gallery? This action cannot be undone.")) {
-      return
-    }
+  const handleResetAllReactions = () => {
+    setConfirmModal({ type: "allReactions" })
+  }
+
+  const executeResetAllReactions = async () => {
     try {
       await resetAllReactions()
       toast.success("All gallery reactions have been reset successfully.")
@@ -387,7 +286,7 @@ export default function AdminInsightsPage() {
       <AppSidebar />
       <SidebarInset>
         {/* Header */}
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md px-4 border-b">
+        <header className="sticky top-0 z-30 flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 bg-background/95 px-4 py-1.5 border-b">
           <div className="flex items-center gap-2">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="h-4" />
@@ -407,7 +306,7 @@ export default function AdminInsightsPage() {
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 text-xs h-8 text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 cursor-pointer"
+              className="gap-1.5 text-xs h-10 sm:h-8 text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 cursor-pointer"
               onClick={handleResetInsights}
               disabled={loading || resetting}
             >
@@ -421,7 +320,7 @@ export default function AdminInsightsPage() {
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5 text-xs h-8 cursor-pointer"
+              className="gap-1.5 text-xs h-10 sm:h-8 cursor-pointer"
               onClick={loadAllData}
               disabled={loading || resetting}
             >
@@ -432,18 +331,18 @@ export default function AdminInsightsPage() {
         </header>
 
         {/* Main Dashboard Container */}
-        <div className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+        <main id="main-content" className="p-4 md:p-8 pb-24 md:pb-8 space-y-6 max-w-7xl mx-auto w-full">
           {/* Header Section */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="text-xs font-mono text-muted-foreground">
+              <div className="text-xs font-medium text-muted-foreground">
                 Admin analytics
               </div>
               <h1 className="text-2xl md:text-3xl font-medium tracking-tight text-foreground">
                 Gallery Insights
               </h1>
               <p className="text-xs md:text-sm text-muted-foreground">
-                Public visitor activity, view velocity, and media popularity statistics.
+                Public visitor views, trends, and media interactions.
               </p>
             </div>
           </div>
@@ -454,7 +353,7 @@ export default function AdminInsightsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="mt-3 text-xs"
+                className="mt-3 text-xs h-10 sm:h-8"
                 onClick={loadAllData}
               >
                 Try Again
@@ -462,7 +361,7 @@ export default function AdminInsightsPage() {
             </Card>
           ) : loading && !overview ? (
             /* Skeleton Loading State */
-            <div className="space-y-6 animate-pulse">
+            <div className="space-y-6">
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 md:gap-4">
                 {[1, 2, 3, 4, 5].map((i) => (
                   <div key={i} className="h-28 rounded-2xl bg-muted/60" />
@@ -642,7 +541,7 @@ export default function AdminInsightsPage() {
                         key={range}
                         type="button"
                         onClick={() => handleRangeChange(range)}
-                        className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                        className={`px-3 py-1.5 min-h-9 sm:min-h-7 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                           chartRange === range
                             ? "bg-background text-foreground shadow-xs"
                             : "text-muted-foreground hover:text-foreground"
@@ -665,8 +564,8 @@ export default function AdminInsightsPage() {
                         <AreaChart data={chartData.points} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                           <defs>
                             <linearGradient id="mainViewGradient" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="var(--color-primary, #6366f1)" stopOpacity={0.35} />
-                              <stop offset="95%" stopColor="var(--color-primary, #6366f1)" stopOpacity={0.0} />
+                              <stop offset="5%" stopColor="var(--color-primary, #d97706)" stopOpacity={0.35} />
+                              <stop offset="95%" stopColor="var(--color-primary, #d97706)" stopOpacity={0.0} />
                             </linearGradient>
                           </defs>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.08} />
@@ -688,7 +587,7 @@ export default function AdminInsightsPage() {
                               if (active && payload && payload.length) {
                                 const data = payload[0].payload
                                 return (
-                                  <div className="rounded-xl bg-popover/95 backdrop-blur-md border border-border px-3 py-2 shadow-lg text-xs">
+                                  <div className="rounded-xl bg-popover border border-border px-3 py-2 shadow-lg text-xs">
                                     <p className="font-semibold text-foreground">{data.date}</p>
                                     <p className="text-primary font-bold mt-0.5">
                                       {data.views.toLocaleString()} public views
@@ -702,7 +601,7 @@ export default function AdminInsightsPage() {
                           <Area
                             type="monotone"
                             dataKey="views"
-                            stroke="var(--color-primary, #6366f1)"
+                            stroke="var(--color-primary, #d97706)"
                             strokeWidth={2.5}
                             fillOpacity={1}
                             fill="url(#mainViewGradient)"
@@ -735,7 +634,7 @@ export default function AdminInsightsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 cursor-pointer self-start sm:self-auto"
+                      className="h-10 sm:h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 cursor-pointer self-start sm:self-auto"
                       onClick={handleResetAllReactions}
                     >
                       <RotateCcw className="size-3.5 mr-1" />
@@ -746,7 +645,7 @@ export default function AdminInsightsPage() {
                 <CardContent className="p-5 pt-0">
                   {topPhotos.mostReacted.length === 0 ? (
                     <div className="py-12 flex flex-col items-center justify-center text-center text-xs text-muted-foreground gap-2">
-                      <Heart className="size-8 opacity-30 text-pink-500" />
+                      <Heart className="size-8 opacity-40 text-muted-foreground" />
                       <p className="font-medium">No visitor reactions recorded yet.</p>
                       <p className="text-[11px] max-w-sm">When visitors react to public photos or videos using emojis or likes, they will rank here with detailed breakdowns.</p>
                     </div>
@@ -755,18 +654,22 @@ export default function AdminInsightsPage() {
                       {topPhotos.mostReacted.map((photo, index) => (
                         <div
                           key={photo.photoId}
-                          onClick={() => handleOpenPhotoViewer(photo.photoId)}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 group hover:bg-muted/40 px-2 rounded-xl transition-colors cursor-pointer"
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 group hover:bg-muted/40 px-2 rounded-xl transition-colors"
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPhotoViewer(photo.photoId)}
+                            className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+                          >
                             <span className="text-xs font-bold text-muted-foreground w-4 text-center shrink-0">
                               {index + 1}
                             </span>
-                            <InsightThumbnail
+                            <MediaThumbnail
                               src={photo.thumbnail}
                               alt={photo.name}
                               type={photo.type}
                               videoSrc={photo.key}
+                              className="size-12 rounded-lg border border-border/60"
                             />
                             <div className="min-w-0 flex-1">
                               <h4 className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
@@ -774,7 +677,7 @@ export default function AdminInsightsPage() {
                               </h4>
 
                               {/* Reactions count row */}
-                              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap font-mono tabular-nums">
+                              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap tabular-nums">
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-foreground/10 text-foreground border border-border/60">
                                   {photo.totalReactions} {photo.totalReactions === 1 ? 'reaction' : 'reactions'}
                                 </span>
@@ -805,7 +708,7 @@ export default function AdminInsightsPage() {
                                 )}
                               </div>
                             </div>
-                          </div>
+                          </button>
 
                           {/* Secondary metrics & action buttons */}
                           <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
@@ -819,7 +722,7 @@ export default function AdminInsightsPage() {
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground opacity-80 group-hover:opacity-100 cursor-pointer"
+                              className="h-10 sm:h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                               onClick={(e) => handleOpenSingleInsights(photo.photoId, e)}
                             >
                               <TrendingUp className="size-3.5 mr-1" />
@@ -830,7 +733,8 @@ export default function AdminInsightsPage() {
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 opacity-70 group-hover:opacity-100 cursor-pointer"
+                              aria-label={`Reset reactions for ${photo.name}`}
+                              className="h-10 sm:h-8 px-2.5 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
                               title="Reset reactions for this media"
                               onClick={(e) => handleResetPhotoReactions(photo.photoId, photo.name, e)}
                             >
@@ -905,57 +809,63 @@ export default function AdminInsightsPage() {
                         {sortedViewedPhotos.map((photo, index) => (
                           <div
                             key={photo.photoId}
-                            onClick={() => handleOpenPhotoViewer(photo.photoId)}
-                            className="flex items-center gap-3 py-3 group hover:bg-muted/40 px-2 rounded-xl transition-colors cursor-pointer"
+                            className="flex items-center gap-3 py-3 group hover:bg-muted/40 px-2 rounded-xl transition-colors"
                           >
-                            <span className="text-xs font-bold text-muted-foreground w-6 text-center shrink-0">
-                              {index + 1}
-                            </span>
-                            <InsightThumbnail
-                              src={photo.thumbnail}
-                              alt={photo.name}
-                              type={photo.type}
-                              videoSrc={photo.key}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <h4 className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
-                                {photo.name}
-                              </h4>
-                              <div className="flex items-center flex-wrap gap-2 mt-1 text-[11px] text-muted-foreground">
-                                <span className="inline-flex items-center gap-1 font-semibold text-primary">
-                                  <Eye className="size-3" />
-                                  {photo.viewCount.toLocaleString()} views
-                                </span>
-                                {photo.lastViewedAt && (
-                                  <>
-                                    <span>•</span>
-                                    <span
-                                      className="inline-flex items-center gap-1 text-muted-foreground"
-                                      title={new Date(photo.lastViewedAt).toLocaleString()}
-                                    >
-                                      <Clock className="size-3" />
-                                      {formatRelativeTime(photo.lastViewedAt)}
-                                    </span>
-                                  </>
-                                )}
-                                {photo.commentCount > 0 && (
-                                  <>
-                                    <span>•</span>
-                                    <span className="inline-flex items-center gap-0.5">
-                                      <MessageSquare className="size-3" />
-                                      {photo.commentCount}
-                                    </span>
-                                  </>
-                                )}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPhotoViewer(photo.photoId)}
+                              className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+                            >
+                              <span className="text-xs font-bold text-muted-foreground w-6 text-center shrink-0">
+                                {index + 1}
+                              </span>
+                              <MediaThumbnail
+                                src={photo.thumbnail}
+                                alt={photo.name}
+                                type={photo.type}
+                                videoSrc={photo.key}
+                                className="size-12 rounded-lg border border-border/60"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <h4 className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
+                                  {photo.name}
+                                </h4>
+                                <div className="flex items-center flex-wrap gap-2 mt-1 text-[11px] text-muted-foreground">
+                                  <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                                    <Eye className="size-3" />
+                                    {photo.viewCount.toLocaleString()} views
+                                  </span>
+                                  {photo.lastViewedAt && (
+                                    <>
+                                      <span>•</span>
+                                      <span
+                                        className="inline-flex items-center gap-1 text-muted-foreground"
+                                        title={new Date(photo.lastViewedAt).toLocaleString()}
+                                      >
+                                        <Clock className="size-3" />
+                                        {formatRelativeTime(photo.lastViewedAt, locale)}
+                                      </span>
+                                    </>
+                                  )}
+                                  {photo.commentCount > 0 && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="inline-flex items-center gap-0.5">
+                                        <MessageSquare className="size-3" />
+                                        {photo.commentCount}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
                               </div>
-                            </div>
+                            </button>
 
                             {/* Single Photo Insights Button */}
                             <Button
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground opacity-80 group-hover:opacity-100 cursor-pointer shrink-0"
+                              className="h-10 sm:h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
                               onClick={(e) => handleOpenSingleInsights(photo.photoId, e)}
                             >
                               <TrendingUp className="size-3.5 mr-1" />
@@ -992,40 +902,46 @@ export default function AdminInsightsPage() {
                         {topPhotos.mostCommented.map((photo, index) => (
                           <div
                             key={photo.photoId}
-                            onClick={() => handleOpenPhotoViewer(photo.photoId)}
-                            className="flex items-center gap-3 py-3 group hover:bg-muted/40 px-2 rounded-xl transition-colors cursor-pointer"
+                            className="flex items-center gap-3 py-3 group hover:bg-muted/40 px-2 rounded-xl transition-colors"
                           >
-                            <span className="text-xs font-bold text-muted-foreground w-6 text-center shrink-0">
-                              {index + 1}
-                            </span>
-                            <InsightThumbnail
-                              src={photo.thumbnail}
-                              alt={photo.name}
-                              type={photo.type}
-                              videoSrc={photo.key}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <h4 className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
-                                {photo.name}
-                              </h4>
-                              <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
-                                <span className="inline-flex items-center gap-1 font-semibold text-blue-500">
-                                  <MessageSquare className="size-3" />
-                                  {photo.commentCount.toLocaleString()} comments
-                                </span>
-                                <span>•</span>
-                                <span className="inline-flex items-center gap-1">
-                                  <Eye className="size-3" />
-                                  {photo.viewCount.toLocaleString()} views
-                                </span>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPhotoViewer(photo.photoId)}
+                              className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+                            >
+                              <span className="text-xs font-bold text-muted-foreground w-6 text-center shrink-0">
+                                {index + 1}
+                              </span>
+                              <MediaThumbnail
+                                src={photo.thumbnail}
+                                alt={photo.name}
+                                type={photo.type}
+                                videoSrc={photo.key}
+                                className="size-12 rounded-lg border border-border/60"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <h4 className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
+                                  {photo.name}
+                                </h4>
+                                <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
+                                  <span className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400">
+                                    <MessageSquare className="size-3" />
+                                    {photo.commentCount.toLocaleString()} comments
+                                  </span>
+                                  <span>•</span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <Eye className="size-3" />
+                                    {photo.viewCount.toLocaleString()} views
+                                  </span>
+                                </div>
                               </div>
-                            </div>
+                            </button>
 
                             <Button
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground opacity-80 group-hover:opacity-100 cursor-pointer shrink-0"
+                              className="h-10 sm:h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
                               onClick={(e) => handleOpenSingleInsights(photo.photoId, e)}
                             >
                               <TrendingUp className="size-3.5 mr-1" />
@@ -1040,7 +956,7 @@ export default function AdminInsightsPage() {
               </div>
             </>
           ) : null}
-        </div>
+        </main>
       </SidebarInset>
 
       {/* Per-Photo Insights Dialog */}
@@ -1058,6 +974,40 @@ export default function AdminInsightsPage() {
         photos={viewerPhotos}
         onBack={() => setViewerOpen(false)}
         onBrowserBack={() => setViewerOpen(false)}
+      />
+
+      <AlertDialogDestructive
+        open={confirmModal !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmModal(null)
+        }}
+        title={
+          confirmModal?.type === "insights"
+            ? "Reset All Insights Statistics?"
+            : confirmModal?.type === "allReactions"
+              ? "Reset All Gallery Reactions?"
+              : "Reset Media Reactions?"
+        }
+        description={
+          confirmModal?.type === "insights"
+            ? "This will clear all historical view counts and visitor interaction records."
+            : confirmModal?.type === "allReactions"
+              ? "This will remove all visitor reactions across every photo and video in the gallery."
+              : `This will remove all visitor reactions for "${confirmModal?.photoName ?? "this item"}".`
+        }
+        confirmText="Reset"
+        onConfirm={() => {
+          const pending = confirmModal
+          setConfirmModal(null)
+          if (!pending) return
+          if (pending.type === "insights") {
+            void executeResetInsights()
+          } else if (pending.type === "allReactions") {
+            void executeResetAllReactions()
+          } else {
+            void executeResetPhotoReactions(pending.photoId, pending.photoName)
+          }
+        }}
       />
     </SidebarProvider>
   )

@@ -57,7 +57,7 @@ export const AlbumCard = memo(function AlbumCard({
     return () => clearTimeout(timeout)
   }, [isOpening])
 
-  // Proactively prefetch top-of-the-fold album routes during idle time for 0ms click navigation
+  // Prefetch top album routes during idle time
   useEffect(() => {
     if (typeof index === "number" && index < 6) {
       if (typeof window !== "undefined" && "requestIdleCallback" in window) {
@@ -179,12 +179,11 @@ export const AlbumCard = memo(function AlbumCard({
 
         {/* Immediate loading animation overlay when opening album */}
         {isOpening && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/55 backdrop-blur-[2px] transition-all animate-in fade-in duration-200">
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/55 backdrop-blur-[2px] transition-opacity">
             <div className="relative flex size-12 items-center justify-center">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-white/20 opacity-75" />
-              <Loader2 className="size-7 animate-spin text-white drop-shadow-md" />
+              <Loader2 className="size-7 animate-spin text-white drop-shadow-md" aria-hidden="true" />
             </div>
-            <span className="mt-2 text-xs font-semibold uppercase tracking-wider text-white drop-shadow-md select-none">
+            <span className="mt-2 text-xs font-medium text-white drop-shadow-md select-none">
               Opening...
             </span>
           </div>

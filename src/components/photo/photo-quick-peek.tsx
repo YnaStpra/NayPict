@@ -203,15 +203,15 @@ export function PhotoQuickPeek({
                     )}
                   </div>
                   {/* Video State Badge */}
-                  <div className="absolute top-3 right-3 flex items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-md px-2.5 py-0.5 text-[10px] font-bold border border-white/10 shadow-lg">
+                  <div className="absolute top-3 right-3 flex items-center gap-1.5 rounded-full bg-black/80 px-2.5 py-0.5 text-[10px] font-bold border border-white/10">
                     {isVideoReady ? (
                       <>
-                        <Play className="size-2.5 fill-emerald-400 text-emerald-400 animate-pulse" />
+                        <Play className="size-2.5 fill-emerald-400 text-emerald-400" aria-hidden="true" />
                         <span className="text-emerald-400">PLAYING</span>
                       </>
                     ) : (
                       <>
-                        <div className="size-1.5 rounded-full bg-amber-400 animate-ping" />
+                        <div className="size-1.5 rounded-full bg-amber-400" aria-hidden="true" />
                         <span className="text-amber-300">BUFFERING</span>
                       </>
                     )}
@@ -219,7 +219,7 @@ export function PhotoQuickPeek({
                 </div>
               ) : (
                 <div className="relative size-full">
-                  {/* Base Layer: Instant 0ms cached thumbnail from gallery card */}
+                  {/* Base Layer: Cached thumbnail from gallery card */}
                   {instantThumbnailSrc && (
                     <img
                       src={instantThumbnailSrc}

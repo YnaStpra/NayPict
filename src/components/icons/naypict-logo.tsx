@@ -13,6 +13,7 @@ export interface NaypictLogoProps extends React.SVGProps<SVGSVGElement> {
  * - In Dark mode: renders bright white (`text-foreground`)
  */
 export function NaypictLogo({ className, strokeWidth = 18, ...props }: NaypictLogoProps) {
+  const hasLabel = Boolean(props["aria-label"] || props["aria-labelledby"])
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -22,6 +23,7 @@ export function NaypictLogo({ className, strokeWidth = 18, ...props }: NaypictLo
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
+      aria-hidden={props["aria-hidden"] ?? (hasLabel ? undefined : true)}
       className={cn("size-7 text-foreground transition-colors shrink-0", className)}
       {...props}
     >

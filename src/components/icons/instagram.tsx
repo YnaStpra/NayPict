@@ -3,6 +3,7 @@
 import { type SVGProps } from "react";
 
 export function InstagramIcon({ className = "size-4", ...props }: SVGProps<SVGSVGElement>) {
+  const hasLabel = Boolean(props["aria-label"] || props["aria-labelledby"]);
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -12,6 +13,7 @@ export function InstagramIcon({ className = "size-4", ...props }: SVGProps<SVGSV
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
+      aria-hidden={props["aria-hidden"] ?? (hasLabel ? undefined : true)}
       className={className}
       {...props}
     >

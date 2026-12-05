@@ -484,6 +484,8 @@ export default function PhotoMapView() {
   const [photos, setPhotos] = useState<PhotoVo[]>([])
   const [untaggedPhotos, setUntaggedPhotos] = useState<PhotoVo[]>([])
   const [loading, setLoading] = useState<boolean>(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = useState<number>(0)
   const [mapReady, setMapReady] = useState<boolean>(false)
   const [selectedCluster, setSelectedCluster] = useState<GeoSpot | null>(null)
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0)
@@ -752,9 +754,11 @@ export default function PhotoMapView() {
     })
   }, [selectedCluster])
 
-  // Fetch all geotagged photos on mount
+  // Fetch all geotagged photos on mount or retry
   useEffect(() => {
     let isMounted = true
+    setLoading(true)
+    setLoadError(null)
     photoMapList()
       .then((data) => {
         if (isMounted) {
@@ -770,6 +774,9 @@ export default function PhotoMapView() {
       })
       .catch((err) => {
         console.error("Failed to load map photos:", err)
+        if (isMounted) {
+          setLoadError("Unable to load map locations.")
+        }
       })
       .finally(() => {
         if (isMounted) setLoading(false)
@@ -778,7 +785,7 @@ export default function PhotoMapView() {
     return () => {
       isMounted = false
     }
-  }, [])
+  }, [reloadNonce])
 
   // Fetch untagged photos for Admin to manage missing GPS coordinates
   useEffect(() => {
@@ -2383,9 +2390,9 @@ export default function PhotoMapView() {
                   {currentPhoto.albums.map((alb) => (
                     <Link
                       key={alb.albumId}
-                      href={`/album/${alb.albumId}`}
+                      href={`/albums/${alb.albumId}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors cursor-pointer"
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors cursor-pointer"
                       title={`Open album "${alb.name}"`}
                     >
                       {alb.name}
@@ -2397,8 +2404,8 @@ export default function PhotoMapView() {
 
             {/* Coordinates & Location Badge */}
             <div className="flex items-center justify-between p-2 rounded-xl bg-muted/40 border border-border/50 text-[11px]">
-              <div className="flex items-center gap-1.5 text-muted-foreground font-mono truncate">
-                <Compass className="size-3.5 text-emerald-500 shrink-0" />
+              <div className="flex items-center gap-1.5 text-muted-foreground font-mono truncate tabular-nums">
+                <Compass className="size-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>
                   {selectedCluster.latitude?.toFixed(4)}°, {selectedCluster.longitude?.toFixed(4)}°
                 </span>
@@ -2411,14 +2418,14 @@ export default function PhotoMapView() {
                       e.stopPropagation()
                       setEditSpotDialogOpen(true)
                     }}
-                    className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 hover:underline flex items-center gap-1 cursor-pointer"
+                    className="text-[10px] font-bold text-emerald-800 dark:text-emerald-300 hover:underline flex items-center gap-1 cursor-pointer"
                     title="Edit location coordinates for all media in this pin"
                   >
-                    <MapPin className="size-3 text-emerald-500" />
+                    <MapPin className="size-3" aria-hidden="true" />
                     <span>Edit ({selectedCluster.photos.length})</span>
                   </button>
                 ) : (
-                  <span className="text-[10px] font-semibold text-emerald-500 uppercase tracking-wider">
+                  <span className="text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
                     GPS EXIF
                   </span>
                 )}
@@ -2976,21 +2983,26 @@ export default function PhotoMapView() {
       )}
 
       {/* Single Geotag Direct Dialog from Bottom Drawer */}
-      {singleGeotagPhotoId && (
-        <PhotoBatchEditDialog
-          open={Boolean(singleGeotagPhotoId)}
-          onOpenChange={(next) => {
-            if (!next) setSingleGeotagPhotoId(null)
-          }}
-          photoIds={[singleGeotagPhotoId]}
-          initialName={photos.find((p) => p.photoId === singleGeotagPhotoId)?.name}
-          initialTakenTime={photos.find((p) => p.photoId === singleGeotagPhotoId)?.takenTime}
-          onSuccess={(ids, changes) => {
-            handleGeotagSuccess(ids, changes)
-            setSingleGeotagPhotoId(null)
-          }}
-        />
-      )}
+      {singleGeotagPhotoId && (() => {
+        const targetPhoto =
+          untaggedPhotos.find((p) => p.photoId === singleGeotagPhotoId) ??
+          photos.find((p) => p.photoId === singleGeotagPhotoId)
+        return (
+          <PhotoBatchEditDialog
+            open={Boolean(singleGeotagPhotoId)}
+            onOpenChange={(next) => {
+              if (!next) setSingleGeotagPhotoId(null)
+            }}
+            photoIds={[singleGeotagPhotoId]}
+            initialName={targetPhoto?.name}
+            initialTakenTime={targetPhoto?.takenTime}
+            onSuccess={(ids, changes) => {
+              handleGeotagSuccess(ids, changes)
+              setSingleGeotagPhotoId(null)
+            }}
+          />
+        )
+      })()}
 
       {/* Admin Direct Spot Edit Dialog from All Spots List */}
       {isAdmin && spotToEdit && (
@@ -3043,14 +3055,35 @@ export default function PhotoMapView() {
 
       {/* Loading Overlay */}
       {loading && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-background/80 backdrop-blur-md gap-3">
-          <Loader2 className="size-8 animate-spin text-emerald-500" />
-          <p className="text-sm font-semibold text-foreground">Loading Map & Media Locations...</p>
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-background/85 gap-3">
+          <Loader2 className="size-8 animate-spin text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <p className="text-sm font-semibold text-foreground">Loading map locations...</p>
+        </div>
+      )}
+
+      {/* Error State when map locations fail to load */}
+      {!loading && loadError && (
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-96 max-w-[calc(100vw-2rem)] p-6 rounded-2xl bg-background border border-destructive/40 shadow-lg text-center space-y-3">
+          <div className="size-12 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
+            <AlertCircle className="size-6" aria-hidden="true" />
+          </div>
+          <h3 className="font-semibold text-base text-foreground">{loadError}</h3>
+          <p className="text-xs text-muted-foreground">
+            Check your connection and try loading location data again.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="rounded-xl mt-2 text-xs min-h-10 sm:min-h-8 cursor-pointer"
+          >
+            Retry
+          </Button>
         </div>
       )}
 
       {/* Empty State when no photos have GPS coordinates */}
-      {!loading && photos.length === 0 && (
+      {!loading && !loadError && photos.length === 0 && (
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 w-96 max-w-[calc(100vw-2rem)] p-6 rounded-3xl backdrop-blur-2xl bg-background/95 dark:bg-neutral-900/95 border border-border/80 shadow-2xl text-center space-y-3">
           <div className="size-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
             <MapPin className="size-6" />

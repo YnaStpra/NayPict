@@ -1,7 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
+import { useEffect, useRef, useState } from "react"
 import Image from "next/image"
 import {
   Breadcrumb,
@@ -44,8 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useApp } from "@/app/provider"
-import { UserTypeEnum } from "@/server/enums/user-enum"
-import { userInfo as fetchUserInfo } from "@/request/user"
+import { useRequireAdmin } from "@/hooks/use-require-admin"
 import {
   getAnalyticsOverview,
   getVisitorSessions,
@@ -73,15 +71,16 @@ import {
 import {
   Activity,
   AlertTriangle,
-  ArrowRight,
   Clock,
   Compass,
   Copy,
+  ExternalLink,
   Eye,
   Globe,
   Heart,
   Laptop,
   Loader2,
+  MapPin,
   RefreshCw,
   Search,
   Share2,
@@ -90,6 +89,7 @@ import {
   Download,
   Check,
   Trash2,
+  TrendingUp,
   Shield,
   User,
   MessageSquare,
@@ -101,9 +101,9 @@ function parseUtcDate(input?: string | Date | number | null): Date | null {
   return ms === null ? null : new Date(ms)
 }
 
-// Convert 2-letter ISO country code into Unicode flag emoji
+// Convert 2-letter ISO country code into Unicode flag emoji when valid
 function getCountryFlag(countryCode?: string): string {
-  if (!countryCode || countryCode === "Unknown" || countryCode.length !== 2) return "🌐"
+  if (!countryCode || countryCode === "Unknown" || countryCode.length !== 2) return ""
   try {
     const codePoints = countryCode
       .toUpperCase()
@@ -111,7 +111,7 @@ function getCountryFlag(countryCode?: string): string {
       .map((c) => 127397 + c.charCodeAt(0))
     return String.fromCodePoint(...codePoints)
   } catch {
-    return "🌐"
+    return ""
   }
 }
 
@@ -188,20 +188,8 @@ function formatDisplayRegion(countryCode?: string, region?: string): string {
 }
 
 // Format city name with protection against cross-country edge mismatches (e.g. Amsterdam, China)
-function formatDisplayCity(countryCode?: string, city?: string, ip?: string): string {
+function formatDisplayCity(city?: string): string {
   if (!city || city === "Unknown") return ""
-  const c = (countryCode || "").trim().toUpperCase()
-
-  // Known anomalous Chinese IP fix
-  if (ip === "221.232.249.221" || (c === "CN" && /amsterdam|paris/i.test(city))) {
-    return "Wuhan"
-  }
-
-  // Known anomalous Indonesian edge GeoIP fix
-  if (c === "ID" && /paris|amsterdam|singapore|frankfurt/i.test(city)) {
-    return "Denpasar"
-  }
-
   return city
 }
 
@@ -250,15 +238,14 @@ function DeviceIcon({ device, className = "size-3.5" }: { device: string; classN
 }
 
 export default function VisitorAnalyticsPage() {
-  const router = useRouter()
-  const { userInfo, setUserInfo, sidebarOpen, setSidebarOpen } = useApp()
-  const isAdmin = userInfo?.type === UserTypeEnum.ADMIN
+  const { sidebarOpen, setSidebarOpen } = useApp()
+  const { isAdmin, checkingAuth } = useRequireAdmin()
 
-  const [checkingAuth, setCheckingAuth] = useState(!userInfo)
   const [overview, setOverview] = useState<AnalyticsOverviewVo | null>(null)
   const [sessionsData, setSessionsData] = useState<VisitorSessionsListVo | null>(null)
   const [loading, setLoading] = useState(true)
-  const [isPending, startTransition] = useTransition()
+  const [overviewError, setOverviewError] = useState<string | null>(null)
+  const [sessionsError, setSessionsError] = useState<string | null>(null)
 
   // Filter and pagination states
   const [page, setPage] = useState(1)
@@ -279,39 +266,22 @@ export default function VisitorAnalyticsPage() {
   const [liveRefresh, setLiveRefresh] = useState(true)
   const isFetchingRef = useRef(false)
 
-  // Verify Admin session on mount
-  useEffect(() => {
-    if (!userInfo) {
-      fetchUserInfo()
-        .then((info) => {
-          if (info && info.type === UserTypeEnum.ADMIN) {
-            setUserInfo(info)
-          } else {
-            router.replace("/login")
-          }
-        })
-        .catch(() => router.replace("/login"))
-        .finally(() => setCheckingAuth(false))
-    } else if (!isAdmin) {
-      router.replace("/login")
-    } else {
-      setCheckingAuth(false)
-    }
-  }, [userInfo, isAdmin, setUserInfo, router])
-
   // Fetch overview telemetry data
   const loadOverview = async () => {
     try {
+      setOverviewError(null)
       const data = await getAnalyticsOverview()
       setOverview(data)
     } catch (err) {
       console.error("[ANALYTICS] Failed to load overview:", err)
+      setOverviewError("Unable to load visitor overview.")
     }
   }
 
   // Fetch paginated sessions list
   const loadSessions = async (targetPage = page) => {
     try {
+      setSessionsError(null)
       const data = await getVisitorSessions({
         page: targetPage,
         pageSize,
@@ -323,6 +293,7 @@ export default function VisitorAnalyticsPage() {
       setSessionsData(data)
     } catch (err) {
       console.error("[ANALYTICS] Failed to load sessions:", err)
+      setSessionsError("Unable to load visitor sessions.")
     }
   }
 
@@ -336,9 +307,14 @@ export default function VisitorAnalyticsPage() {
       .finally(() => setLoading(false))
   }, [checkingAuth, isAdmin, deviceFilter, browserFilter, roleFilter])
 
-  // Debounced search
+  const hasMountedSearchRef = useRef(false)
+  // Debounced search (skip initial mount since initial load triggers once auth resolves)
   useEffect(() => {
     if (checkingAuth || !isAdmin) return
+    if (!hasMountedSearchRef.current) {
+      hasMountedSearchRef.current = true
+      return
+    }
     const timer = setTimeout(() => {
       loadSessions(1)
       setPage(1)
@@ -469,7 +445,7 @@ export default function VisitorAnalyticsPage() {
       <AppSidebar />
       <SidebarInset>
         {/* Header */}
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b bg-background/90 px-4 backdrop-blur-md">
+        <header className="sticky top-0 z-20 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-background/95 px-4 py-1.5">
           <div className="flex items-center gap-2">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 h-4" />
@@ -503,7 +479,7 @@ export default function VisitorAnalyticsPage() {
               variant={liveRefresh ? "secondary" : "outline"}
               size="sm"
               onClick={() => setLiveRefresh((prev) => !prev)}
-              className="gap-1.5 text-xs h-8"
+              className="gap-1.5 text-xs h-10 sm:h-8"
               title={liveRefresh ? "Auto-refresh active (pauses when tab is hidden)" : "Auto-refresh paused"}
             >
               <span
@@ -511,7 +487,7 @@ export default function VisitorAnalyticsPage() {
                   liveRefresh ? "bg-emerald-500" : "bg-muted-foreground"
                 }`}
               />
-              <span>{liveRefresh ? "Live (20s)" : "Paused"}</span>
+              <span>{liveRefresh ? "Live (6s)" : "Paused"}</span>
             </Button>
 
             {/* Refresh Button with spinning animation */}
@@ -520,7 +496,7 @@ export default function VisitorAnalyticsPage() {
               size="sm"
               onClick={handleRefresh}
               disabled={isRefreshing || loading}
-              className="gap-1.5 text-xs h-8"
+              className="gap-1.5 text-xs h-10 sm:h-8"
               title="Refresh visitor analytics"
             >
               <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin text-primary" : ""}`} />
@@ -533,7 +509,7 @@ export default function VisitorAnalyticsPage() {
               size="sm"
               onClick={() => setResetDialogOpen(true)}
               disabled={isResetting || loading}
-              className="gap-1.5 text-xs h-8 text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
+              className="gap-1.5 text-xs h-10 sm:h-8 text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30"
               title="Reset all visitor history"
             >
               <Trash2 className="size-3.5" />
@@ -543,7 +519,15 @@ export default function VisitorAnalyticsPage() {
         </header>
 
         {/* Content Body */}
-        <main className="flex-1 space-y-6 p-4 sm:p-6 max-w-7xl mx-auto w-full">
+        <main id="main-content" className="flex-1 space-y-6 p-4 sm:p-6 pb-24 md:pb-8 max-w-7xl mx-auto w-full">
+          {overviewError && (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 flex items-center justify-between gap-3 text-xs text-destructive">
+              <span className="font-medium">{overviewError}</span>
+              <Button type="button" variant="outline" size="sm" onClick={handleRefresh} className="h-9 sm:h-8 text-xs">
+                Retry
+              </Button>
+            </div>
+          )}
           {/* Top Metric Cards */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card className="border-border/80 bg-card">
@@ -635,24 +619,26 @@ export default function VisitorAnalyticsPage() {
             <Card className="shadow-sm border-border/70">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-                  <Globe className="size-4 text-blue-500" />
+                  <Globe className="size-4 text-blue-700 dark:text-blue-400" />
                   Top Countries
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2.5">
                 {overview?.topCountries && overview.topCountries.length > 0 ? (
-                  overview.topCountries.map((c) => (
+                  overview.topCountries.map((c) => {
+                    const flag = getCountryFlag(c.code)
+                    return (
                     <div key={c.name} className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="text-base leading-none">{getCountryFlag(c.code)}</span>
+                        {flag ? <span className="text-base leading-none">{flag}</span> : <Globe className="size-3.5 text-muted-foreground" />}
                         <span className="font-medium text-foreground">{c.name || "Unknown"}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-muted-foreground">
+                      <div className="flex items-center gap-2 text-muted-foreground tabular-nums">
                         <span>{c.count}</span>
-                        <span className="w-9 text-right font-mono text-[10px]">({c.percentage}%)</span>
+                        <span className="w-9 text-right text-[11px]">({c.percentage}%)</span>
                       </div>
                     </div>
-                  ))
+                  )})
                 ) : (
                   <p className="text-xs text-muted-foreground py-2 text-center">No location data yet</p>
                 )}
@@ -672,9 +658,9 @@ export default function VisitorAnalyticsPage() {
                   overview.topBrowsers.map((b) => (
                     <div key={b.name} className="flex items-center justify-between text-xs">
                       <span className="font-medium text-foreground">{b.name || "Other"}</span>
-                      <div className="flex items-center gap-2 text-muted-foreground">
+                      <div className="flex items-center gap-2 text-muted-foreground tabular-nums">
                         <span>{b.count}</span>
-                        <span className="w-9 text-right font-mono text-[10px]">({b.percentage}%)</span>
+                        <span className="w-9 text-right text-[11px]">({b.percentage}%)</span>
                       </div>
                     </div>
                   ))
@@ -688,7 +674,7 @@ export default function VisitorAnalyticsPage() {
             <Card className="shadow-sm border-border/70">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-                  <ArrowRight className="size-4 text-emerald-500" />
+                  <TrendingUp className="size-4 text-emerald-700 dark:text-emerald-400" />
                   Top Referrers
                 </CardTitle>
               </CardHeader>
@@ -699,9 +685,9 @@ export default function VisitorAnalyticsPage() {
                       <span className="font-medium truncate max-w-[160px] text-foreground">
                         {r.name || "Direct"}
                       </span>
-                      <div className="flex items-center gap-2 text-muted-foreground">
+                      <div className="flex items-center gap-2 text-muted-foreground tabular-nums">
                         <span>{r.count}</span>
-                        <span className="w-9 text-right font-mono text-[10px]">({r.percentage}%)</span>
+                        <span className="w-9 text-right text-[11px]">({r.percentage}%)</span>
                       </div>
                     </div>
                   ))
@@ -728,10 +714,11 @@ export default function VisitorAnalyticsPage() {
                   <div className="relative w-full sm:w-56">
                     <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
                     <Input
+                      aria-label="Search visitor IP, city, or referrer"
                       placeholder="Search IP, city, or referrer"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="h-8 pl-8 text-xs bg-muted/30"
+                      className="h-10 sm:h-8 pl-8 text-xs bg-muted/30"
                     />
                   </div>
 
@@ -742,7 +729,7 @@ export default function VisitorAnalyticsPage() {
                       setPage(1)
                     }}
                   >
-                    <SelectTrigger className="h-8 text-xs w-28 bg-muted/30">
+                    <SelectTrigger aria-label="Filter visitor role" className="h-10 sm:h-8 text-xs w-28 bg-muted/30">
                       <SelectValue placeholder="Role" />
                     </SelectTrigger>
                     <SelectContent>
@@ -753,7 +740,7 @@ export default function VisitorAnalyticsPage() {
                   </Select>
 
                   <Select value={deviceFilter} onValueChange={setDeviceFilter}>
-                    <SelectTrigger className="h-8 text-xs w-28 bg-muted/30">
+                    <SelectTrigger aria-label="Filter visitor device" className="h-10 sm:h-8 text-xs w-28 bg-muted/30">
                       <SelectValue placeholder="Device" />
                     </SelectTrigger>
                     <SelectContent>
@@ -765,7 +752,7 @@ export default function VisitorAnalyticsPage() {
                   </Select>
 
                   <Select value={browserFilter} onValueChange={setBrowserFilter}>
-                    <SelectTrigger className="h-8 text-xs w-28 bg-muted/30">
+                    <SelectTrigger aria-label="Filter visitor browser" className="h-10 sm:h-8 text-xs w-28 bg-muted/30">
                       <SelectValue placeholder="Browser" />
                     </SelectTrigger>
                     <SelectContent>
@@ -807,6 +794,15 @@ export default function VisitorAnalyticsPage() {
                           </span>
                         </TableCell>
                       </TableRow>
+                    ) : sessionsError ? (
+                      <TableRow>
+                        <TableCell colSpan={8} className="h-32 text-center space-y-2">
+                          <p className="text-xs font-medium text-destructive">{sessionsError}</p>
+                          <Button type="button" variant="outline" size="sm" onClick={() => loadSessions(page)} className="h-9 sm:h-8 text-xs">
+                            Try Again
+                          </Button>
+                        </TableCell>
+                      </TableRow>
                     ) : sessionsData?.items && sessionsData.items.length > 0 ? (
                       sessionsData.items.map((s) => (
                         <TableRow key={s.id} className="hover:bg-muted/30 transition-colors">
@@ -839,14 +835,15 @@ export default function VisitorAnalyticsPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="size-5 shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                                aria-label="Copy IP address"
+                                className="size-8 sm:size-6 shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
                                 onClick={() => handleCopyIp(s.ip)}
                                 title="Copy IP address"
                               >
                                 {copiedIp === s.ip ? (
-                                  <Check className="size-3 text-emerald-500" />
+                                  <Check className="size-3.5 text-emerald-700 dark:text-emerald-400" />
                                 ) : (
-                                  <Copy className="size-3" />
+                                  <Copy className="size-3.5" />
                                 )}
                               </Button>
                             </div>
@@ -861,10 +858,14 @@ export default function VisitorAnalyticsPage() {
                               {/* 1. IP Location */}
                                 <div>
                                   <div className="flex items-center gap-1.5 text-xs">
-                                    <span className="text-sm leading-none">{getCountryFlag(s.country)}</span>
+                                    {getCountryFlag(s.country) ? (
+                                      <span className="text-sm leading-none">{getCountryFlag(s.country)}</span>
+                                    ) : (
+                                      <Globe className="size-3.5 text-muted-foreground shrink-0" />
+                                    )}
                                     <span className="font-medium text-foreground">
                                       {(() => {
-                                        const city = formatDisplayCity(s.country, s.city, s.ip)
+                                        const city = formatDisplayCity(s.city)
                                         return city && city !== "Unknown" ? `${city}, ` : ""
                                       })()}
                                       {getCountryName(s.country)}
@@ -875,7 +876,7 @@ export default function VisitorAnalyticsPage() {
                                     <span className="truncate max-w-[180px]">
                                       {(() => {
                                         const displayRegion = formatDisplayRegion(s.country, s.region)
-                                        const city = formatDisplayCity(s.country, s.city, s.ip)
+                                        const city = formatDisplayCity(s.city)
                                         const hasDistinctRegion = displayRegion && displayRegion !== "Unknown" && displayRegion.toLowerCase() !== city.toLowerCase()
                                         return hasDistinctRegion ? `${displayRegion}, ${s.country}` : s.country
                                       })()}
@@ -886,12 +887,12 @@ export default function VisitorAnalyticsPage() {
                               {/* 2. Device Location (GPS) */}
                               {s.userLat && s.userLng ? (
                                 <div className="pt-1 border-t border-border/40">
-                                  <div className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                                    <Compass className="size-3 shrink-0 text-emerald-500" />
+                                  <div className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+                                    <Compass className="size-3 shrink-0 text-emerald-700 dark:text-emerald-400" />
                                     <span className="truncate max-w-[170px]" title={s.userLocationName || `${s.userLat}, ${s.userLng}`}>
                                       {s.userLocationName || `${Number(s.userLat).toFixed(4)}°, ${Number(s.userLng).toFixed(4)}°`}
                                     </span>
-                                    <Badge variant="secondary" className="px-1 py-0 text-[8px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-none uppercase font-bold shrink-0">
+                                    <Badge variant="secondary" className="px-1 py-0 text-[8px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-none uppercase font-bold shrink-0">
                                       GPS
                                     </Badge>
                                   </div>
@@ -912,7 +913,7 @@ export default function VisitorAnalyticsPage() {
                               <DeviceIcon device={s.device} className="size-3 text-muted-foreground" />
                               <span className="font-medium text-foreground">{s.browser}</span>
                               {s.browser === "Brave" && (
-                                <Badge variant="secondary" className="px-1 py-0 text-[9px] bg-amber-500/15 text-amber-600 dark:text-amber-400 border-none">
+                                <Badge variant="secondary" className="px-1 py-0 text-[9px] bg-amber-500/15 text-amber-700 dark:text-amber-400 border-none">
                                   Brave
                                 </Badge>
                               )}
@@ -933,7 +934,7 @@ export default function VisitorAnalyticsPage() {
                           </TableCell>
 
                           {/* Duration */}
-                          <TableCell className="py-2.5 text-xs font-mono">
+                          <TableCell className="py-2.5 text-xs tabular-nums">
                             {formatDuration(s.durationSeconds)}
                           </TableCell>
 
@@ -965,7 +966,7 @@ export default function VisitorAnalyticsPage() {
                               variant="ghost"
                               size="sm"
                               onClick={() => handleInspect(s.id)}
-                              className="h-7 text-xs px-2 text-primary hover:text-primary hover:bg-primary/10"
+                              className="h-9 sm:h-7 text-xs px-2.5 text-primary hover:text-primary hover:bg-primary/10"
                             >
                               Inspect
                             </Button>
@@ -999,7 +1000,7 @@ export default function VisitorAnalyticsPage() {
                         loadSessions(newPage)
                       }}
                       disabled={page <= 1 || loading}
-                      className="h-7 text-xs px-2.5"
+                      className="h-9 sm:h-7 text-xs px-2.5"
                     >
                       Previous
                     </Button>
@@ -1012,7 +1013,7 @@ export default function VisitorAnalyticsPage() {
                         loadSessions(newPage)
                       }}
                       disabled={page >= sessionsData.totalPages || loading}
-                      className="h-7 text-xs px-2.5"
+                      className="h-9 sm:h-7 text-xs px-2.5"
                     >
                       Next
                     </Button>
@@ -1128,7 +1129,7 @@ export default function VisitorAnalyticsPage() {
                         <span className="text-base leading-none">{getCountryFlag(sessionDetail.session.country)}</span>
                         <span>
                           {(() => {
-                            const city = formatDisplayCity(sessionDetail.session.country, sessionDetail.session.city, sessionDetail.session.ip)
+                            const city = formatDisplayCity(sessionDetail.session.city)
                             return city && city !== "Unknown" ? `${city}, ` : ""
                           })()}
                           {getCountryName(sessionDetail.session.country)}
@@ -1136,7 +1137,7 @@ export default function VisitorAnalyticsPage() {
                       </div>
                       {(() => {
                         const displayRegion = formatDisplayRegion(sessionDetail.session.country, sessionDetail.session.region)
-                        const city = formatDisplayCity(sessionDetail.session.country, sessionDetail.session.city, sessionDetail.session.ip)
+                        const city = formatDisplayCity(sessionDetail.session.city)
                         if (displayRegion && displayRegion !== "Unknown" && displayRegion.toLowerCase() !== city.toLowerCase()) {
                           return (
                             <div className="text-[11px] text-muted-foreground">
@@ -1156,7 +1157,7 @@ export default function VisitorAnalyticsPage() {
                           Device location
                         </span>
                         {sessionDetail.session.userLat && sessionDetail.session.userLng ? (
-                          <Badge variant="secondary" className="text-[9px] px-1.5 py-0 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold border-none">
+                          <Badge variant="secondary" className="text-[9px] px-1.5 py-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold border-none">
                             GPS Verified
                           </Badge>
                         ) : (
@@ -1169,13 +1170,13 @@ export default function VisitorAnalyticsPage() {
                       {sessionDetail.session.userLat && sessionDetail.session.userLng ? (
                         <div className="space-y-1 mt-0.5">
                           <div className="font-semibold text-foreground text-xs flex items-center gap-1.5">
-                            <span className="text-emerald-600 dark:text-emerald-400">📍</span>
+                            <MapPin className="size-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                             <span className="break-words">
                               {sessionDetail.session.userLocationName || `${sessionDetail.session.userLat}, ${sessionDetail.session.userLng}`}
                             </span>
                           </div>
                           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                            <span className="font-mono text-[10px]">
+                            <span className="font-mono tabular-nums text-[10px]">
                               {Number(sessionDetail.session.userLat).toFixed(6)}°, {Number(sessionDetail.session.userLng).toFixed(6)}°
                             </span>
                             <a
@@ -1185,7 +1186,7 @@ export default function VisitorAnalyticsPage() {
                               className="inline-flex items-center gap-1 text-[10px] text-primary hover:underline font-medium ml-2"
                             >
                               Google Maps
-                              <ArrowRight className="size-2.5" />
+                              <ExternalLink className="size-2.5" />
                             </a>
                           </div>
                         </div>
@@ -1201,7 +1202,7 @@ export default function VisitorAnalyticsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-0.5">
                     <div>
                       <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Duration</span>
-                      <span className="font-mono font-medium mt-0.5 block text-foreground">
+                      <span className="tabular-nums font-medium mt-0.5 block text-foreground">
                         {formatDuration(sessionDetail.session.durationSeconds)}
                       </span>
                       <span className="text-[10px] text-muted-foreground block mt-0.5">
@@ -1316,19 +1317,19 @@ export default function VisitorAnalyticsPage() {
 
                             <div className="shrink-0 flex items-center gap-1.5">
                               {item.action === "download" ? (
-                                <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-none text-[10px] gap-1 px-2">
+                                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400 border-none text-[10px] gap-1 px-2">
                                   <Download className="size-3" /> Downloaded
                                 </Badge>
                               ) : item.action === "reaction" ? (
-                                <Badge className="bg-rose-500/15 text-rose-600 dark:text-rose-400 border-none text-[10px] gap-1 px-2">
+                                <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-400 border-none text-[10px] gap-1 px-2">
                                   <Heart className="size-3" /> Reacted
                                 </Badge>
                               ) : item.action === "comment" ? (
-                                <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-none text-[10px] gap-1 px-2">
+                                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-none text-[10px] gap-1 px-2">
                                   <MessageSquare className="size-3" /> Commented
                                 </Badge>
                               ) : item.action === "share" ? (
-                                <Badge className="bg-blue-500/15 text-blue-600 dark:text-blue-400 border-none text-[10px] gap-1 px-2">
+                                <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-400 border-none text-[10px] gap-1 px-2">
                                   <Share2 className="size-3" /> Shared
                                 </Badge>
                               ) : (
@@ -1371,10 +1372,10 @@ export default function VisitorAnalyticsPage() {
                             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs flex items-start gap-2">
                               <AlertTriangle className="size-4 shrink-0 text-amber-500 mt-0.5" />
                               <div>
-                                <div className="font-semibold text-amber-600 dark:text-amber-400">
+                                <div className="font-semibold text-amber-700 dark:text-amber-400">
                                   Multiple Commenter Names Detected ({uniqueNames.length})
                                 </div>
-                                <div className="text-[11px] text-amber-700/80 dark:text-amber-300/80 mt-0.5 leading-relaxed">
+                                <div className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5 leading-relaxed">
                                   This visitor switched identities across media:{" "}
                                   {uniqueNames.map((n, i) => (
                                     <span key={i} className="font-semibold text-foreground bg-muted/60 px-1 py-0.5 rounded mr-1">
@@ -1394,7 +1395,7 @@ export default function VisitorAnalyticsPage() {
                               {/* Top row: Media info + Commenter identity */}
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <span className="font-mono text-[10px] text-muted-foreground w-4 text-center shrink-0">
+                                  <span className="tabular-nums text-[10px] text-muted-foreground w-4 text-center shrink-0">
                                     #{idx + 1}
                                   </span>
                                   {comment.thumbnail ? (

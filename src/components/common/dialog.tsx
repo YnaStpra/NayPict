@@ -31,6 +31,8 @@ type CommonDialogProps = React.ComponentProps<typeof DialogRoot> & {
   contentClassName?: string
   // Whether to prevent autofocus when the mobile terminal is opened, Not blocked by default.
   preventMobileAutoFocus?: boolean
+  loading?: boolean
+  formId?: string
   onConfirm?: () => void
 }
 
@@ -48,6 +50,8 @@ function Dialog({
   showCloseButton,
   contentClassName,
   preventMobileAutoFocus = false,
+  loading = false,
+  formId,
   children,
   onConfirm,
   ...props
@@ -85,15 +89,20 @@ function Dialog({
         {children}
 
         {showFooter && (
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             {footer ?? (
               <>
                 <DialogClose asChild>
-                  <Button type="button" variant="outline">
+                  <Button type="button" variant="outline" disabled={loading}>
                     {cancelText ?? t("cancel")}
                   </Button>
                 </DialogClose>
-                <Button type="button" onClick={onConfirm}>
+                <Button
+                  type={formId ? "submit" : "button"}
+                  form={formId}
+                  disabled={loading}
+                  onClick={formId ? undefined : onConfirm}
+                >
                   {confirmText ?? t("confirm")}
                 </Button>
               </>

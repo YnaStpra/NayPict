@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { AlertDialogDestructive } from "@/components/common/alert-destructive"
+import { SessionList } from "@/components/setting/session-list"
 import { listSessions, revokeSession, revokeOtherSessions } from "@/request/session"
 import { getTotpStatus } from "@/request/totp"
 import { getSecurityAuditLogs, exportSecurityAuditLogs, type SecurityAuditRecord } from "@/request/audit"
@@ -12,22 +14,14 @@ import { type ActiveSessionVo } from "@/server/entity/vo/session"
 import { humanizeError } from "@/lib/error-formatter"
 import { toast } from "sonner"
 import {
-  ShieldAlert,
   ShieldCheck,
   KeyRound,
-  Laptop,
-  Smartphone,
-  Tablet,
-  Monitor,
   RefreshCw,
   LogOut,
-  Clock,
   CheckCircle2,
-  AlertTriangle,
   LoaderCircle,
   ExternalLink,
   Activity,
-  ScrollText,
   Download,
 } from "lucide-react"
 
@@ -40,23 +34,28 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
   const router = useRouter()
   const [sessions, setSessions] = useState<ActiveSessionVo[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [has2Fa, setHas2Fa] = useState(Boolean(initial2Fa))
   const [revokingUuid, setRevokingUuid] = useState<string | null>(null)
   const [revokingAll, setRevokingAll] = useState(false)
+  const [confirmRevokeAllOpen, setConfirmRevokeAllOpen] = useState(false)
 
   // Security Audit Trail state
   const [auditLogs, setAuditLogs] = useState<SecurityAuditRecord[]>([])
   const [loadingLogs, setLoadingLogs] = useState(false)
+  const [logsError, setLogsError] = useState<string | null>(null)
   const [exportingLogs, setExportingLogs] = useState(false)
   const [logFilter, setLogFilter] = useState<'ALL' | 'CRITICAL' | 'WARNING' | 'INFO'>('ALL')
 
   const fetchAuditLogs = useCallback(async () => {
     setLoadingLogs(true)
+    setLogsError(null)
     try {
       const logs = await getSecurityAuditLogs({ limit: 60 })
       setAuditLogs(Array.isArray(logs) ? logs : [])
     } catch (err) {
       console.error("Failed to load security audit logs:", err)
+      setLogsError("Failed to load security audit logs.")
     } finally {
       setLoadingLogs(false)
     }
@@ -64,11 +63,16 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
 
   const fetchSecurityData = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
+    setLogsError(null)
     try {
       const [sessionList, totpInfo, logs] = await Promise.all([
-        listSessions().catch(() => []),
+        listSessions(),
         getTotpStatus().catch(() => null),
-        getSecurityAuditLogs({ limit: 60 }).catch(() => []),
+        getSecurityAuditLogs({ limit: 60 }).catch(() => {
+          setLogsError("Failed to load security audit logs.")
+          return []
+        }),
       ])
 
       setSessions(sessionList || [])
@@ -80,6 +84,7 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
       }
     } catch (err) {
       console.error("Failed to load security state:", err)
+      setLoadError("Could not load session and security data.")
     } finally {
       setLoading(false)
     }
@@ -127,10 +132,7 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
   }
 
   const handleRevokeOtherSessions = async () => {
-    if (!confirm("Are you sure you want to log out all other devices? Only your current device session will remain active.")) {
-      return
-    }
-
+    setConfirmRevokeAllOpen(false)
     setRevokingAll(true)
     try {
       const ok = await revokeOtherSessions()
@@ -143,29 +145,6 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
     } finally {
       setRevokingAll(false)
     }
-  }
-
-  const getDeviceIcon = (deviceType?: string) => {
-    switch (deviceType?.toLowerCase()) {
-      case "mobile":
-      case "phone":
-        return <Smartphone className="size-4.5 text-muted-foreground" />
-      case "tablet":
-        return <Tablet className="size-4.5 text-muted-foreground" />
-      case "desktop":
-        return <Monitor className="size-4.5 text-muted-foreground" />
-      default:
-        return <Laptop className="size-4.5 text-muted-foreground" />
-    }
-  }
-
-  const formatTimeAgo = (ts?: number) => {
-    if (!ts) return "Recently"
-    const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-    if (diff < 60) return "Just now"
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-    return `${Math.floor(diff / 86400)}d ago`
   }
 
   const otherSessionsCount = sessions.filter((s) => !s.isCurrent).length
@@ -213,42 +192,43 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
 
           {/* 2FA Status Badge */}
           {has2Fa ? (
-            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1.5 py-1 px-2.5">
-              <CheckCircle2 className="size-3.5" />
+            <Badge className="bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30 gap-1.5 py-1 px-2.5">
+              <CheckCircle2 className="size-3.5" aria-hidden="true" />
               <span>2FA Protected</span>
             </Badge>
           ) : (
-            <Badge
-              variant="outline"
-              className="border-primary/30 text-muted-foreground hover:bg-muted cursor-pointer gap-1.5 py-1 px-2.5"
+            <button
+              type="button"
               onClick={() => router.push("/settings")}
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 text-foreground hover:bg-muted cursor-pointer min-h-9 sm:min-h-7 py-1 px-2.5 text-xs font-medium transition-colors"
             >
-              <KeyRound className="size-3.5 text-primary" />
+              <KeyRound className="size-3.5 text-primary" aria-hidden="true" />
               <span>Configure 2FA</span>
-              <ExternalLink className="size-3 ml-0.5 opacity-60" />
-            </Badge>
+              <ExternalLink className="size-3 ml-0.5 opacity-60" aria-hidden="true" />
+            </button>
           )}
         </div>
       </CardHeader>
 
       <CardContent className="p-4 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-medium text-muted-foreground">
             Connected devices ({sessions.length})
           </div>
 
           {otherSessionsCount > 0 && (
             <Button
+              type="button"
               variant="destructive"
               size="sm"
-              className="h-7 text-xs gap-1.5 px-2.5 cursor-pointer"
-              onClick={handleRevokeOtherSessions}
+              className="min-h-10 sm:min-h-8 h-auto text-xs gap-1.5 px-3 cursor-pointer"
+              onClick={() => setConfirmRevokeAllOpen(true)}
               disabled={revokingAll}
             >
               {revokingAll ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
+                <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <LogOut className="size-3.5" />
+                <LogOut className="size-3.5" aria-hidden="true" />
               )}
               <span>Revoke {otherSessionsCount} Other {otherSessionsCount === 1 ? "Session" : "Sessions"}</span>
             </Button>
@@ -256,72 +236,24 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
         </div>
 
         {/* Sessions List */}
-        {loading && sessions.length === 0 ? (
-          <div className="flex items-center justify-center py-8 text-muted-foreground">
-            <LoaderCircle className="size-6 animate-spin text-primary" />
-          </div>
-        ) : (
-          <div className="divide-y rounded-xl border border-border/60 overflow-hidden bg-card/50">
-            {sessions.map((session) => (
-              <div
-                key={session.uuid}
-                className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 sm:px-4 gap-3 hover:bg-muted/30 transition-colors"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-muted border border-border/40 shrink-0 mt-0.5 sm:mt-0">
-                    {getDeviceIcon(session.deviceType)}
-                  </div>
-
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium text-foreground truncate max-w-[220px] sm:max-w-xs">
-                        {session.deviceLabel || "Web Browser"}
-                      </span>
-                      {session.isCurrent && (
-                        <Badge className="bg-primary/15 text-primary border-primary/20 text-[10px] py-0 px-2 font-normal">
-                          Current Device
-                        </Badge>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{session.ip || "Unknown IP"}</span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <Clock className="size-3" />
-                        {formatTimeAgo(session.lastActive || session.createdAt)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center self-end sm:self-center">
-                  {!session.isCurrent ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-500/10 cursor-pointer gap-1"
-                      onClick={() => handleRevokeSession(session.uuid)}
-                      disabled={revokingUuid === session.uuid}
-                    >
-                      {revokingUuid === session.uuid ? (
-                        <LoaderCircle className="size-3.5 animate-spin" />
-                      ) : (
-                        <LogOut className="size-3.5" />
-                      )}
-                      <span>Revoke</span>
-                    </Button>
-                  ) : (
-                    <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium px-2 py-1">
-                      Active
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <SessionList
+          sessions={sessions}
+          loading={loading}
+          loadError={loadError}
+          revokingId={revokingUuid}
+          currentBadgeLabel="Current Device"
+          onRetry={fetchSecurityData}
+          onRevoke={handleRevokeSession}
+        />
       </CardContent>
+
+      <AlertDialogDestructive
+        open={confirmRevokeAllOpen}
+        onOpenChange={setConfirmRevokeAllOpen}
+        title="Revoke all other sessions?"
+        description="Only your current device session will remain active."
+        onConfirm={handleRevokeOtherSessions}
+      />
 
       {/* Live Forensic Security Audit Trail */}
       <div className="border-t bg-muted/10 p-4 sm:p-5 space-y-3">
@@ -343,36 +275,40 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
             {(['ALL', 'CRITICAL', 'WARNING', 'INFO'] as const).map((filter) => (
               <Button
                 key={filter}
+                type="button"
                 variant={logFilter === filter ? 'default' : 'outline'}
                 size="sm"
-                className="h-7 text-[11px] px-2.5 rounded-full cursor-pointer"
+                className="min-h-9 sm:min-h-7 h-auto text-[11px] px-2.5 rounded-full cursor-pointer"
                 onClick={() => setLogFilter(filter)}
               >
                 {filter === 'ALL' ? 'All' : filter.charAt(0) + filter.slice(1).toLowerCase()}
               </Button>
             ))}
             <Button
+              type="button"
               variant="ghost"
               size="icon"
-              className="size-7 ml-1 text-muted-foreground hover:text-foreground cursor-pointer"
+              className="size-9 sm:size-7 ml-1 text-muted-foreground hover:text-foreground cursor-pointer"
               onClick={fetchAuditLogs}
               disabled={loadingLogs}
+              aria-label="Refresh Audit Trail"
               title="Refresh Audit Trail"
             >
-              <RefreshCw className={`size-3.5 ${loadingLogs ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`size-3.5 ${loadingLogs ? 'animate-spin' : ''}`} aria-hidden="true" />
             </Button>
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              className="h-7 text-[11px] gap-1 px-2.5 rounded-full cursor-pointer text-muted-foreground hover:text-foreground"
+              className="min-h-9 sm:min-h-7 h-auto text-[11px] gap-1 px-2.5 rounded-full cursor-pointer text-muted-foreground hover:text-foreground"
               onClick={handleExportAuditLogs}
               disabled={exportingLogs}
-              title="Export Forensic Audit Logs (JSON)"
+              title="Export Audit Logs (JSON)"
             >
               {exportingLogs ? (
-                <LoaderCircle className="size-3 animate-spin" />
+                <LoaderCircle className="size-3 animate-spin" aria-hidden="true" />
               ) : (
-                <Download className="size-3" />
+                <Download className="size-3" aria-hidden="true" />
               )}
               <span>Export</span>
             </Button>
@@ -381,8 +317,15 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
 
         {loadingLogs && auditLogs.length === 0 ? (
           <div className="flex items-center justify-center p-6 text-xs text-muted-foreground gap-2">
-            <LoaderCircle className="size-4 animate-spin text-primary" />
+            <LoaderCircle className="size-4 animate-spin text-primary" aria-hidden="true" />
             <span>Loading security audit records...</span>
+          </div>
+        ) : logsError && auditLogs.length === 0 ? (
+          <div className="p-6 text-center text-xs text-destructive bg-destructive/5 rounded-lg border border-destructive/30 space-y-2">
+            <p>{logsError}</p>
+            <Button type="button" variant="outline" size="sm" onClick={fetchAuditLogs} className="text-xs">
+              Retry
+            </Button>
           </div>
         ) : filteredLogs.length === 0 ? (
           <div className="p-6 text-center text-xs text-muted-foreground bg-muted/20 rounded-lg border border-border/40">
@@ -400,10 +343,10 @@ export function AdminSecurityCard({ has2Fa: initial2Fa, className = "" }: AdminS
                     <Badge
                       className={
                         log.severity === 'CRITICAL'
-                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/20 text-[10px] py-0 px-1.5 font-medium'
+                          ? 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border-rose-500/20 text-[10px] py-0 px-1.5 font-medium'
                           : log.severity === 'WARNING'
-                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/20 text-[10px] py-0 px-1.5 font-medium'
-                          : 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/20 text-[10px] py-0 px-1.5 font-medium'
+                          ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/20 text-[10px] py-0 px-1.5 font-medium'
+                          : 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/20 text-[10px] py-0 px-1.5 font-medium'
                       }
                     >
                       {log.severity}

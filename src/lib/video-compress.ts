@@ -53,7 +53,7 @@ export function formatVideoDuration(seconds?: number | null): string {
  * from track headers (moov -> trak -> tkhd).
  * Reliably handles mobile recordings (Samsung, Android, iPhone, Xiaomi) whether 'moov' is at head or tail.
  */
-export async function getMp4RotationAndDimensions(file: File): Promise<Mp4ParsedMetadata | null> {
+async function getMp4RotationAndDimensions(file: File): Promise<Mp4ParsedMetadata | null> {
   function scanBox(view: DataView, start: number, end: number): Mp4ParsedMetadata | null {
     let pos = start;
     while (pos < end - 8) {

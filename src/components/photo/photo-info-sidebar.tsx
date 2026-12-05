@@ -29,7 +29,7 @@ import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { cn, formatBytes } from "@/lib/utils"
 import { formatPhotoTakenDateTime } from "@/lib/date"
 import { getThumbHashUrl } from "@/lib/thumb-hash"
 import { getPhotoDeviceParams, getPhotoShootingParams, getPhotoSoftware, getPhotoTimezone } from "@/lib/viewer-field"
@@ -98,11 +98,6 @@ function formatPhotoName(name: string) {
   const index = name.lastIndexOf(".")
 
   return index > 0 ? name.slice(0, index) : name
-}
-
-// Format the number of bytes into MB.
-function formatFileSize(size: number) {
-  return `${(size / 1024 / 1024).toFixed(1)}MB`
 }
 
 // Format photo resolution.
@@ -565,9 +560,9 @@ export function PhotoInfoSidebar({
               : "opacity-100 translate-y-0 scale-100 animate-in fade-in zoom-in-95 duration-300"
           )}
         >
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/85 dark:bg-neutral-900/90 backdrop-blur-xl border border-white/20 text-white shadow-2xl ring-1 ring-black/40">
-            <ChevronRightIcon className="size-3.5 text-emerald-400 animate-pulse" />
-            <span className="text-[11px] sm:text-xs font-medium tracking-wide">
+          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/85 border border-white/20 text-white shadow-xl">
+            <ChevronRightIcon className="size-3.5 text-emerald-400" aria-hidden="true" />
+            <span className="text-[11px] sm:text-xs font-medium">
               Swipe right to close
             </span>
           </div>
@@ -623,9 +618,8 @@ export function PhotoInfoSidebar({
                 }`}
               >
                 <div className="relative flex items-center">
-                  <MessageSquareIcon className="size-3.5 text-emerald-400" />
-                  <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-emerald-400 animate-ping opacity-75" />
-                  <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-emerald-400" />
+                  <MessageSquareIcon className="size-3.5 text-emerald-400" aria-hidden="true" />
+                  <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                 </div>
                 <span className={currentTab === "comments" ? "text-emerald-300 font-semibold" : "text-emerald-400/90"}>
                   Comments
@@ -669,8 +663,8 @@ export function PhotoInfoSidebar({
                           onAlbumOpen(photo.photoId)
                         }}
                       >
-                        <FolderPlusIcon className="size-3.5" />
-                        <span>+ Album</span>
+                        <FolderPlusIcon className="size-3.5" aria-hidden="true" />
+                        <span>Add Album</span>
                       </Button>
                     )}
                     {onInsightsOpen && (
@@ -708,8 +702,8 @@ export function PhotoInfoSidebar({
                   {/* Admin Display Scope / Visibility Switcher */}
                   <div className="rounded-2xl border border-white/15 bg-white/5 p-3 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-white/70 uppercase tracking-wider flex items-center gap-1.5">
-                        <Eye className="size-3.5 text-amber-400" />
+                      <span className="text-xs font-semibold text-white/80 flex items-center gap-1.5">
+                        <Eye className="size-3.5 text-amber-400" aria-hidden="true" />
                         <span>{t("displayScope") || "Display Scope"}</span>
                       </span>
                       <span className="text-[11px] font-medium text-white/50 bg-white/10 px-2 py-0.5 rounded-full">
@@ -871,7 +865,7 @@ export function PhotoInfoSidebar({
                   {isVideo && videoExif?.Duration && (
                     <PhotoInfoRow label="Duration" value={videoExif.Duration} />
                   )}
-                  <PhotoInfoRow label={t("fileSize")} value={formatFileSize(photo.size)} />
+                  <PhotoInfoRow label={t("fileSize")} value={formatBytes(photo.size)} />
                   <PhotoInfoRow
                     label={t("resolution")}
                     value={

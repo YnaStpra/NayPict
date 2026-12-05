@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { cn, formatBytes } from "@/lib/utils"
 import type { PhotoVo } from "@/server/entity/vo/photo"
 
 export interface PhotoBatchDownloadDialogProps {
@@ -39,15 +40,6 @@ export interface PhotoBatchDownloadDialogProps {
 }
 
 type DownloadStatus = "idle" | "downloading" | "zipping" | "success" | "error"
-
-function formatBytes(bytes: number, decimals = 1) {
-  if (!bytes || bytes === 0) return "0 B"
-  const k = 1024
-  const dm = decimals < 0 ? 0 : decimals
-  const sizes = ["B", "KB", "MB", "GB", "TB"]
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`
-}
 
 function getSafeArchiveName(albumName?: string) {
   const dateStr = new Date().toISOString().split("T")[0]
@@ -305,11 +297,11 @@ export function PhotoBatchDownloadDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (isWorking ? undefined : handleOpenChange(next))}>
-      <DialogContent className="max-w-md border-border/80 bg-background/95 backdrop-blur-xl shadow-2xl sm:rounded-2xl">
+      <DialogContent className="max-w-md border-border bg-background shadow-lg sm:rounded-2xl">
         <DialogHeader className="gap-2">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-500 border border-sky-500/20">
-              <FolderArchive className="size-5" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20">
+              <FolderArchive className="size-5" aria-hidden="true" />
             </div>
             <div>
               <DialogTitle className="text-base font-semibold sm:text-lg">
@@ -340,7 +332,7 @@ export function PhotoBatchDownloadDialog({
                 )}
                 <div className="flex justify-between items-center text-muted-foreground text-xs">
                   <span>Access Level</span>
-                  <span className="text-emerald-500 font-medium">Admin (Full Metadata)</span>
+                  <span className="text-emerald-800 dark:text-emerald-300 font-medium">Admin (Full Metadata)</span>
                 </div>
               </div>
 
@@ -368,10 +360,10 @@ export function PhotoBatchDownloadDialog({
             <div className="space-y-3 py-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 font-medium text-foreground">
-                  <HardDriveDownload className="size-3.5 text-sky-500 animate-bounce" />
+                  <HardDriveDownload className="size-3.5 text-sky-700 dark:text-sky-400" aria-hidden="true" />
                   Downloading media...
                 </span>
-                <span className="font-semibold text-sky-500">{downloadProgress}%</span>
+                <span className="font-semibold text-sky-700 dark:text-sky-400 tabular-nums">{downloadProgress}%</span>
               </div>
               <Progress value={downloadProgress} className="h-2" />
               <div className="flex items-center justify-between text-[11px] text-muted-foreground truncate">
@@ -392,7 +384,7 @@ export function PhotoBatchDownloadDialog({
                   <Loader2 className="size-3.5 text-amber-500 animate-spin" />
                   Compressing ZIP archive...
                 </span>
-                <span className="font-semibold text-amber-500">{zipProgress}%</span>
+                <span className="font-semibold text-amber-800 dark:text-amber-300 tabular-nums">{zipProgress}%</span>
               </div>
               <Progress value={zipProgress} className="h-2" />
               <p className="text-[11px] text-muted-foreground text-center">

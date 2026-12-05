@@ -1358,7 +1358,7 @@ export function PhotoUploadDialog() {
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="grid h-[85vh] max-h-[760px] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl p-6">
+        <DialogContent className="grid h-[85dvh] max-h-[760px] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl p-4 sm:p-6">
           <DialogHeader>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 flex-wrap">
@@ -1503,17 +1503,17 @@ export function PhotoUploadDialog() {
                       <button
                         type="button"
                         onClick={() => removePreview(preview.id)}
-                        className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-destructive transition-colors opacity-80 group-hover:opacity-100 cursor-pointer"
+                        className="absolute top-1 right-1 flex size-8 sm:size-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-destructive transition-colors opacity-95 sm:opacity-80 group-hover:opacity-100 cursor-pointer"
+                        aria-label={`Remove ${preview.file.name}`}
                         title="Remove"
                       >
-                        <X className="size-3.5" />
+                        <X className="size-3.5" aria-hidden="true" />
                       </button>
                     )}
 
-                    {/* Status Badges with Particle Burst */}
                     {preview.status === "success" && (
-                      <div className="absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs elastic-pop-badge">
-                        <CheckIcon className="size-3.5" />
+                      <div className="absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-emerald-600 text-white">
+                        <CheckIcon className="size-3.5" aria-hidden="true" />
                       </div>
                     )}
                     {preview.status === "failed" && (
@@ -1523,42 +1523,29 @@ export function PhotoUploadDialog() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation()
-                              toast.error(preview.errorMessage || "Upload failed. Click 'Start' to retry.")
+                              retryUploadItem(preview.id)
                             }}
-                            className="absolute right-1 bottom-1 flex size-5.5 items-center justify-center rounded-full bg-destructive text-white shadow-md elastic-pop-badge cursor-pointer hover:scale-115 hover:bg-destructive/90 transition-all focus:outline-hidden"
-                            aria-label="Upload error details"
+                            className="absolute right-1 bottom-1 inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-1 text-[10px] font-semibold text-white cursor-pointer hover:bg-destructive/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label={`Retry upload for ${preview.file.name}${preview.errorMessage ? `: ${preview.errorMessage}` : ""}`}
                           >
-                            <CircleAlertIcon className="size-3.5" />
+                            <RotateCcw className="size-3" aria-hidden="true" />
+                            <span>Retry</span>
                           </button>
                         </TooltipTrigger>
                         <TooltipContent
                           side="top"
                           align="end"
-                          className="z-[100070] max-w-[280px] p-3 bg-neutral-900/95 backdrop-blur-md border border-destructive/40 text-white rounded-xl shadow-2xl text-left"
+                          className="z-[100070] max-w-[280px] p-3 bg-neutral-900 border border-destructive/40 text-white rounded-xl shadow-lg text-left"
                         >
                           <div className="flex items-start gap-2.5">
                             <div className="rounded-full bg-destructive/20 p-1 shrink-0 mt-0.5">
-                              <CircleAlertIcon className="size-4 text-destructive" />
+                              <CircleAlertIcon className="size-4 text-destructive" aria-hidden="true" />
                             </div>
                             <div className="flex flex-col gap-1 min-w-0 flex-1">
                               <p className="text-xs font-bold text-destructive">Upload Failed</p>
                               <p className="text-[11px] text-neutral-200 leading-relaxed break-words font-normal">
                                 {preview.errorMessage || "An unexpected error occurred or the network connection was interrupted."}
                               </p>
-                              <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between gap-2">
-                                <span className="text-[10px] text-neutral-400">Click to retry</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    retryUploadItem(preview.id)
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-destructive text-white text-[10px] font-semibold hover:bg-destructive/80 transition-colors cursor-pointer"
-                                >
-                                  <RotateCcw className="size-3" />
-                                  <span>Retry</span>
-                                </button>
-                              </div>
                             </div>
                           </div>
                         </TooltipContent>
@@ -1588,7 +1575,7 @@ export function PhotoUploadDialog() {
             </div>
           </div>
 
-          <DialogFooter className="flex-row items-center justify-between gap-3 sm:justify-between pt-2">
+          <DialogFooter className="flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
             <input
               ref={fileInputRef}
               type="file"
@@ -1597,18 +1584,18 @@ export function PhotoUploadDialog() {
               className="hidden"
               onChange={handleFileChange}
             />
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
               <Select
                 value={selectedStorageId}
                 onValueChange={setStorageId}
                 disabled={uploading}
               >
-                <SelectTrigger className="min-w-[185px] h-9 text-xs">
+                <SelectTrigger className="min-w-0 flex-1 sm:w-[190px] sm:flex-initial min-h-11 sm:min-h-9 h-auto text-xs">
                   <SelectValue placeholder={t("selectStorage")} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="auto" className="text-xs font-semibold text-primary">
-                    ⚡ Auto (Photos &amp; Videos)
+                    Auto (Photos &amp; Videos)
                   </SelectItem>
                   {storages.map((storage) => (
                     <SelectItem key={storage.storageId} value={storage.storageId} className="text-xs">
@@ -1620,16 +1607,16 @@ export function PhotoUploadDialog() {
 
               {selectedStorageId === "auto" && videoStorage && photoStorage && (
                 <div className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/60 border border-border/50 text-[10px] text-muted-foreground whitespace-nowrap">
-                  <span>📸 {photoStorage.name}</span>
+                  <span>Photos: {photoStorage.name}</span>
                   <span className="text-muted-foreground/40">•</span>
-                  <span className="text-violet-500 dark:text-violet-400 font-medium">🎬 {videoStorage.name}</span>
+                  <span className="text-foreground font-medium">Videos: {videoStorage.name}</span>
                 </div>
               )}
 
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon" aria-label="Upload settings" className="size-9 cursor-pointer hover:bg-muted">
-                    <SettingsIcon className="size-4" />
+                  <Button type="button" variant="ghost" size="icon" aria-label="Upload settings" className="size-11 sm:size-9 shrink-0 cursor-pointer hover:bg-muted">
+                    <SettingsIcon className="size-4" aria-hidden="true" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent side="top" align="start" className="w-80 p-4">
@@ -1638,22 +1625,22 @@ export function PhotoUploadDialog() {
               </Popover>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
               {!uploading && previews.length > 0 && (
-                <Button type="button" variant="outline" size="sm" onClick={resetUpload} className="text-xs h-9">
+                <Button type="button" variant="outline" size="sm" onClick={resetUpload} className="text-xs min-h-11 sm:min-h-9 h-auto flex-1 sm:flex-initial">
                   {t("clear")}
                 </Button>
               )}
               <Button
                 type="button"
                 size="sm"
-                className="text-xs h-9 px-4 font-semibold cursor-pointer"
+                className="text-xs min-h-11 sm:min-h-9 h-auto px-4 font-semibold cursor-pointer flex-1 sm:flex-initial"
                 onClick={handleUploadAction}
                 disabled={previews.length === 0}
               >
                 {uploading ? (
                   <span className="flex items-center gap-1.5">
-                    <Loader2 className="size-3.5 animate-spin" />
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                     {t("pause")}
                   </span>
                 ) : (

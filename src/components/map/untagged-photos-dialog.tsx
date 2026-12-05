@@ -321,8 +321,8 @@ export function UntaggedPhotosDialog({
                               <span>{formatRelativeTime(photo.takenTime, locale)}</span>
                             </span>
                           )}
-                          <span className="text-[10px] uppercase font-mono px-1.5 py-0.2 rounded bg-muted/60 text-muted-foreground shrink-0">
-                            {photo.typeDesc || "IMG"}
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-muted/60 text-muted-foreground shrink-0">
+                            {(photo.typeDesc || "IMG").toUpperCase()}
                           </span>
                         </div>
                       </div>
@@ -335,9 +335,9 @@ export function UntaggedPhotosDialog({
                         size="sm"
                         variant="secondary"
                         onClick={() => handleEditSingle(photo.photoId)}
-                        className="h-8 text-xs px-2.5 sm:px-3 rounded-xl gap-1 font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 cursor-pointer"
+                        className="min-h-10 sm:min-h-8 h-auto text-xs px-2.5 sm:px-3 rounded-xl gap-1 font-medium bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/20 cursor-pointer"
                       >
-                        <Compass className="size-3.5" />
+                        <Compass className="size-3.5" aria-hidden="true" />
                         <span>Set Location</span>
                       </Button>
 
@@ -347,10 +347,10 @@ export function UntaggedPhotosDialog({
                         variant="ghost"
                         disabled={ignoring}
                         onClick={() => handleQuickIgnore([photo.photoId])}
-                        className="h-8 text-xs px-2.5 rounded-xl gap-1 text-muted-foreground hover:text-amber-600 hover:bg-amber-500/10 cursor-pointer"
+                        className="min-h-10 sm:min-h-8 h-auto text-xs px-2.5 rounded-xl gap-1 text-muted-foreground hover:text-amber-800 dark:hover:text-amber-300 hover:bg-amber-500/10 cursor-pointer"
                         title="Ignore Location (Intentionally without GPS)"
                       >
-                        <Ban className="size-3.5 text-amber-500/80" />
+                        <Ban className="size-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
                         <span className="hidden sm:inline">Ignore</span>
                       </Button>
                     </div>

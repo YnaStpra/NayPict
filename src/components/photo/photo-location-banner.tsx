@@ -88,11 +88,11 @@ export function PhotoLocationBanner({ onLocationGranted }: PhotoLocationBannerPr
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border/60">
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border/60">
                     Location explorer
                   </span>
                   <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
-                    <ShieldCheck className="size-3.5 stroke-[1.5] text-emerald-500" /> Device-only privacy
+                    <ShieldCheck className="size-3.5 stroke-[1.5] text-emerald-700 dark:text-emerald-400" aria-hidden="true" /> Device-only privacy
                   </span>
                 </div>
                 <h3 className="text-sm sm:text-base font-medium text-foreground tracking-tight">
@@ -103,21 +103,21 @@ export function PhotoLocationBanner({ onLocationGranted }: PhotoLocationBannerPr
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center pl-13 sm:pl-0">
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
               <Button
                 type="button"
                 onClick={handleEnableLocation}
                 disabled={loading}
-                className="h-9 px-4 text-xs font-medium rounded-lg cursor-pointer"
+                className="min-h-11 sm:min-h-9 h-auto px-4 text-xs font-medium rounded-lg cursor-pointer"
               >
                 {loading ? (
                   <>
-                    <Loader2 className="size-3.5 animate-spin mr-1.5" />
+                    <Loader2 className="size-3.5 animate-spin mr-1.5" aria-hidden="true" />
                     <span>Locating...</span>
                   </>
                 ) : (
                   <>
-                    <Navigation className="size-3.5 fill-white mr-1.5" />
+                    <Navigation className="size-3.5 fill-current mr-1.5" aria-hidden="true" />
                     <span>Enable Location</span>
                   </>
                 )}
@@ -126,18 +126,18 @@ export function PhotoLocationBanner({ onLocationGranted }: PhotoLocationBannerPr
                 type="button"
                 variant="ghost"
                 onClick={handleDismiss}
-                className="h-9 px-3 text-xs text-muted-foreground hover:text-foreground rounded-2xl cursor-pointer"
+                className="min-h-11 sm:min-h-9 h-auto px-3 text-xs text-muted-foreground hover:text-foreground rounded-xl cursor-pointer"
               >
                 Maybe Later
               </Button>
               <button
                 type="button"
                 onClick={handleDismiss}
-                className="text-muted-foreground hover:text-foreground p-1.5 rounded-xl hover:bg-foreground/5 transition-colors cursor-pointer"
+                className="text-muted-foreground hover:text-foreground size-11 sm:size-8 flex items-center justify-center rounded-xl hover:bg-foreground/5 transition-colors cursor-pointer"
                 title="Dismiss notification"
                 aria-label="Dismiss notification"
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden="true" />
               </button>
             </div>
           </div>

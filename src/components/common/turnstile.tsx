@@ -20,7 +20,6 @@ declare global {
       reset: (widgetId?: string) => void;
       remove: (widgetId?: string) => void;
     };
-    onTurnstileLoaded?: () => void;
   }
 }
 
@@ -38,6 +37,7 @@ export function Turnstile({ onVerify, onExpire, className }: TurnstileProps) {
   const [isScriptReady, setIsScriptReady] = useState<boolean>(() => {
     return typeof window !== "undefined" && Boolean(window.turnstile);
   });
+  const [widgetError, setWidgetError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!siteKey || typeof window === "undefined") return;
@@ -49,6 +49,13 @@ export function Turnstile({ onVerify, onExpire, className }: TurnstileProps) {
 
     const scriptId = "cf-turnstile-script";
     let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    const handleLoad = () => {
+      setWidgetError(null);
+      setIsScriptReady(true);
+    };
+    const handleError = () => {
+      setWidgetError("Verification widget failed to load. Check your connection and reload.");
+    };
 
     if (!script) {
       script = document.createElement("script");
@@ -56,13 +63,18 @@ export function Turnstile({ onVerify, onExpire, className }: TurnstileProps) {
       script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       script.async = true;
       script.defer = true;
-      script.onload = () => {
-        setIsScriptReady(true);
-      };
+      script.addEventListener("load", handleLoad);
+      script.addEventListener("error", handleError);
       document.head.appendChild(script);
     } else {
-      script.addEventListener("load", () => setIsScriptReady(true));
+      script.addEventListener("load", handleLoad);
+      script.addEventListener("error", handleError);
     }
+
+    return () => {
+      script?.removeEventListener("load", handleLoad);
+      script?.removeEventListener("error", handleError);
+    };
   }, [siteKey]);
 
   useEffect(() => {
@@ -80,9 +92,14 @@ export function Turnstile({ onVerify, onExpire, className }: TurnstileProps) {
       const widgetId = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         callback: (token: string) => {
+          setWidgetError(null);
           onVerify(token);
         },
         "expired-callback": () => {
+          onExpire?.();
+        },
+        "error-callback": () => {
+          setWidgetError("Verification could not be completed. Please retry.");
           onExpire?.();
         },
         theme: "auto",
@@ -91,6 +108,7 @@ export function Turnstile({ onVerify, onExpire, className }: TurnstileProps) {
       widgetIdRef.current = widgetId;
     } catch (err) {
       console.warn("[TURNSTILE] Failed to render Turnstile widget:", err);
+      setWidgetError("Verification widget failed to initialize.");
     }
 
     return () => {
@@ -109,7 +127,14 @@ export function Turnstile({ onVerify, onExpire, className }: TurnstileProps) {
   }
 
   return (
-    <div className={className ?? "my-2 min-h-[65px] flex items-center justify-center"}>
+    <div className={className ?? "my-2 min-h-[65px] flex flex-col items-center justify-center gap-1"}>
+      {widgetError ? (
+        <p role="alert" className="text-xs text-destructive text-center">
+          {widgetError}
+        </p>
+      ) : !isScriptReady ? (
+        <span className="text-xs text-muted-foreground">Loading verification...</span>
+      ) : null}
       <div ref={containerRef} className="w-full flex justify-center" />
     </div>
   );

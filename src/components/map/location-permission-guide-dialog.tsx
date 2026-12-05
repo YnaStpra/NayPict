@@ -39,10 +39,10 @@ export function LocationPermissionGuideDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md p-6 rounded-3xl backdrop-blur-2xl bg-background/95 dark:bg-neutral-900/95 border border-border/80 shadow-2xl">
+      <DialogContent className="sm:max-w-md p-6 rounded-2xl bg-background border border-border shadow-lg">
         <DialogHeader className="space-y-2 text-left">
-          <div className="size-11 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center mb-1">
-            <ShieldAlert className="size-6" />
+          <div className="size-11 rounded-2xl bg-amber-500/15 text-amber-800 dark:text-amber-300 flex items-center justify-center mb-1">
+            <ShieldAlert className="size-6" aria-hidden="true" />
           </div>
           <DialogTitle className="text-base sm:text-lg font-bold">
             {guide.title || "Allow Location Access"}
@@ -70,16 +70,16 @@ export function LocationPermissionGuideDialog({
           <Button
             type="button"
             onClick={handleRetry}
-            className="flex-1 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground h-9"
+            className="flex-1 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground min-h-11 sm:min-h-9 h-auto"
           >
-            <RefreshCw className="size-3.5" />
-            <span>I Have Allowed It, Try Again</span>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <span>Try Again</span>
           </Button>
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="rounded-xl text-xs h-9 cursor-pointer"
+            className="rounded-xl text-xs min-h-11 sm:min-h-9 h-auto cursor-pointer"
           >
             Close
           </Button>

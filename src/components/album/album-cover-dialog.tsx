@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { CheckIcon, SparklesIcon, Wand2Icon, ImageIcon } from "lucide-react"
+import { useCallback, useEffect, useState } from "react"
+import { CheckIcon, ImageIcon, RefreshCwIcon, StarIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -38,17 +38,31 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
 
   const [candidates, setCandidates] = useState<AlbumCoverCandidate[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+
+  const loadCandidates = useCallback(() => {
+    if (!album) return
+    setLoading(true)
+    setLoadError(null)
+    albumGetCoverCandidates(album.albumId)
+      .then((data) => setCandidates(data))
+      .catch((err: unknown) => {
+        const msg = (err as Error)?.message || "Failed to load album media"
+        setLoadError(msg)
+        toast.error(msg)
+      })
+      .finally(() => setLoading(false))
+  }, [album])
 
   useEffect(() => {
     if (open && album) {
-      setLoading(true)
-      albumGetCoverCandidates(album.albumId)
-        .then((data) => setCandidates(data))
-        .catch(() => toast.error("Failed to load album media"))
-        .finally(() => setLoading(false))
+      loadCandidates()
+    } else if (!open) {
+      setCandidates([])
+      setLoadError(null)
     }
-  }, [open, album])
+  }, [open, album, loadCandidates])
 
   if (!album) return null
 
@@ -102,10 +116,10 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+      <DialogContent className="sm:max-w-2xl max-h-[85dvh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ImageIcon className="size-5 text-primary" />
+            <ImageIcon className="size-5 text-primary" aria-hidden="true" />
             <span>Change Album Cover</span>
           </DialogTitle>
           <DialogDescription>
@@ -118,10 +132,17 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
             <div className="flex h-56 items-center justify-center text-muted-foreground text-sm">
               Loading photos from album...
             </div>
+          ) : loadError ? (
+            <div className="flex h-56 flex-col items-center justify-center gap-3 text-center p-4 rounded-xl border border-destructive/30 bg-destructive/5">
+              <p className="text-sm font-medium text-destructive">{loadError}</p>
+              <Button type="button" variant="outline" size="sm" onClick={loadCandidates}>
+                Retry
+              </Button>
+            </div>
           ) : candidates.length === 0 ? (
             <div className="flex h-56 flex-col items-center justify-center text-muted-foreground gap-2.5 text-center p-4 rounded-xl border border-dashed bg-muted/20">
               <div className="flex size-12 items-center justify-center rounded-full bg-muted">
-                <ImageIcon className="size-6 opacity-40" />
+                <ImageIcon className="size-6 opacity-40" aria-hidden="true" />
               </div>
               <p className="text-sm font-semibold text-foreground">No photos in this album</p>
               <p className="text-xs text-muted-foreground max-w-sm">
@@ -149,11 +170,11 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                        <SparklesIcon className="size-3.5 text-amber-500" />
-                        AI Recommended Cover
+                        <StarIcon className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        Suggested Cover
                       </div>
                       <p className="text-xs text-muted-foreground line-clamp-1">
-                        Best landscape composition ({suggestedCandidate.name})
+                        {getOrientationLabel(suggestedCandidate.width, suggestedCandidate.height)} fit ({suggestedCandidate.name})
                       </p>
                     </div>
                   </div>
@@ -164,7 +185,7 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
                     disabled={saving}
                     onClick={handleApplySuggested}
                   >
-                    <CheckIcon className="size-3.5" />
+                    <CheckIcon className="size-3.5" aria-hidden="true" />
                     Use Suggested
                   </Button>
                 </div>
@@ -176,28 +197,24 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
                   <span className="font-medium text-foreground">
                     Photos in this album ({candidates.length})
                   </span>
-                  <span>Click any photo to set as cover</span>
+                  <span>Tap or click a photo to set as cover</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                   {candidates.map((photo) => {
                     const isCurrent = photo.photoId === currentCoverPhotoId
                     return (
-                      <div
+                      <button
                         key={photo.photoId}
-                        role="button"
-                        tabIndex={0}
+                        type="button"
+                        disabled={saving}
                         aria-label={`Set ${photo.name} as cover`}
-                        className={`group relative aspect-square overflow-hidden rounded-xl border transition-all cursor-pointer ${
+                        aria-pressed={isCurrent}
+                        className={`group relative aspect-square overflow-hidden rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
                           isCurrent
                             ? "ring-2 ring-primary ring-offset-2 ring-offset-background border-primary shadow-md"
                             : "hover:border-foreground/40 hover:shadow-sm"
                         }`}
                         onClick={() => handleSetManualCover(photo.photoId)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            handleSetManualCover(photo.photoId)
-                          }
-                        }}
                       >
                         <img
                           src={photo.thumbnail ?? photo.preview ?? ""}
@@ -210,22 +227,16 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
                           }}
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 select-none"
                         />
-                        {isCurrent ? (
+                        {isCurrent && (
                           <div className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow-md">
-                            <CheckIcon className="size-3" />
+                            <CheckIcon className="size-3" aria-hidden="true" />
                             Current Cover
                           </div>
-                        ) : (
-                          <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-2">
-                            <span className="text-xs font-semibold text-white bg-primary px-2.5 py-1 rounded-lg shadow-md transition-transform group-hover:scale-105">
-                              Set as Cover
-                            </span>
-                          </div>
                         )}
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-1.5 pt-4 text-white text-[10px] truncate opacity-90">
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-1.5 pt-4 text-white text-[10px] truncate opacity-95">
                           {photo.name}
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
@@ -243,7 +254,7 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
             disabled={saving || candidates.length === 0}
             onClick={handleAutoSelect}
           >
-            <Wand2Icon className="size-3.5" />
+            <RefreshCwIcon className="size-3.5" aria-hidden="true" />
             Auto Select Best
           </Button>
           <Button type="button" variant="secondary" size="sm" onClick={() => onOpenChange(false)}>

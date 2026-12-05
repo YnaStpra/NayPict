@@ -62,11 +62,11 @@ function StorageStatusBadge({ status }: { status: number }) {
   const text = disabled ? t("disabled") : t("active")
 
   return (
-    <Badge variant="outline" className="px-1.5 text-muted-foreground flex items-center gap-1.5">
+    <Badge variant="outline" className="px-2 py-0.5 text-foreground flex items-center gap-1.5">
       {disabled ? (
-        <XCircle className="h-3.5 w-3.5 text-red-500 fill-red-500/20" />
+        <XCircle className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
       ) : (
-        <CheckCircle2 className="h-3.5 w-3.5 text-green-500 dark:text-green-400 fill-green-500/20" />
+        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
       )}
       {text}
     </Badge>
@@ -94,7 +94,10 @@ export function useStorageColumns({ onEdit, onSetTop, onToggleStatus, onDelete }
     {
       accessorKey: "type",
       header: t("columns.type"),
-      cell: ({ row }) => t("objectStorage"),
+      cell: ({ row }) =>
+        row.original.type === StorageTypeEnum.S3
+          ? t("objectStorage")
+          : String(row.original.type ?? t("objectStorage")),
     },
     {
       accessorKey: "usedCapacity",

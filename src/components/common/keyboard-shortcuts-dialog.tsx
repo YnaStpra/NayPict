@@ -4,7 +4,6 @@ import * as React from "react"
 import { useEffect } from "react"
 import {
   Keyboard,
-  ArrowLeft,
   ArrowRight,
   Maximize2,
   Info,
@@ -68,7 +67,9 @@ export function KeyboardShortcutsDialog() {
 
   useEffect(() => {
     if (typeof navigator !== "undefined") {
-      setIsApple(/(Mac|iPhone|iPod|iPad)/i.test(navigator.userAgent || navigator.platform))
+      const uaData = (navigator as unknown as { userAgentData?: { platform?: string } }).userAgentData
+      const plat = uaData?.platform || navigator.userAgent || ""
+      setIsApple(/(Mac|iPhone|iPod|iPad)/i.test(plat))
     }
   }, [])
 
@@ -97,9 +98,9 @@ export function KeyboardShortcutsDialog() {
         return
       }
 
-      // Only handle T and B when not inside photo viewer lightbox
+      // Guard against browser modifiers (Cmd/Ctrl+T opens new tab; Cmd/Ctrl+B is handled by SidebarProvider)
       const isViewerOpen = Boolean(document.querySelector("[data-yarl-viewer-open='true']"))
-      if (!isViewerOpen) {
+      if (!isViewerOpen && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (e.key === "t" || e.key === "T") {
           e.preventDefault()
           toggleTheme()
@@ -116,18 +117,18 @@ export function KeyboardShortcutsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-lg border-border/80 bg-background/95 backdrop-blur-2xl shadow-2xl sm:rounded-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden">
+      <DialogContent className="max-w-lg border-border bg-background shadow-lg sm:rounded-2xl max-h-[85dvh] flex flex-col p-0 overflow-hidden">
         <DialogHeader className="p-5 pb-3 border-b border-border/60">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500 border border-violet-500/20">
-              <Keyboard className="size-5" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground border border-border">
+              <Keyboard className="size-5" aria-hidden="true" />
             </div>
             <div>
               <DialogTitle className="text-base font-semibold sm:text-lg">
                 Keyboard Shortcuts
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Power-user hotkeys for swift gallery browsing and media viewing.
+                Keyboard controls for browsing the gallery and viewer.
               </DialogDescription>
             </div>
           </div>
@@ -136,92 +137,92 @@ export function KeyboardShortcutsDialog() {
         <div className="overflow-y-auto px-4 py-3 space-y-5 flex-1">
           {/* Section: Media Viewer */}
           <div className="space-y-1">
-            <div className="flex items-center gap-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <Compass className="size-3 text-sky-500" />
+            <div className="flex items-center gap-2 px-2 text-xs font-semibold text-muted-foreground">
+              <Compass className="size-3.5 text-muted-foreground" aria-hidden="true" />
               <span>Media Viewer Lightbox</span>
             </div>
             <div className="divide-y divide-border/30">
               <ShortcutItem
                 keys={["←", "→"]}
                 label="Navigate Slides"
-                description="Move to previous or next photo / video"
-                icon={<ArrowRight className="size-3.5 text-sky-500" />}
+                description="Move to previous or next photo or video"
+                icon={<ArrowRight className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["Space"]}
-                label="Play / Pause / Slideshow"
-                description="Toggle video playback or start photo auto-slideshow"
-                icon={<Play className="size-3.5 text-amber-500" />}
+                label="Play, Pause, or Slideshow"
+                description="Toggle video playback or start photo slideshow"
+                icon={<Play className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["F"]}
                 label="Cinematic Mode"
-                description="Hide toolbars and ambient distractions for immersive viewing"
-                icon={<Maximize2 className="size-3.5 text-cyan-500" />}
+                description="Hide viewer toolbars while viewing"
+                icon={<Maximize2 className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["I"]}
                 label="Toggle EXIF & Map"
-                description="Show or hide camera settings, lens details, and GPS location"
-                icon={<Info className="size-3.5 text-emerald-500" />}
+                description="Show or hide camera details and GPS map"
+                icon={<Info className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["C"]}
                 label="Toggle Comments"
-                description="Open visitor feedback and discussion panel"
-                icon={<MessageSquare className="size-3.5 text-indigo-500" />}
+                description="Open comments panel"
+                icon={<MessageSquare className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["L", "H"]}
-                label="Heart / Love Reaction"
-                description="Trigger animated heart burst reaction on active photo"
-                icon={<Heart className="size-3.5 text-rose-500" />}
+                label="Love Reaction"
+                description="Send a love reaction on the current photo"
+                icon={<Heart className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["M"]}
                 label="Mute Video"
-                description="Toggle video sound mute / unmute"
-                icon={<Volume2 className="size-3.5 text-orange-500" />}
+                description="Toggle video sound mute or unmute"
+                icon={<Volume2 className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["Esc"]}
-                label="Close / Exit"
-                description="Close sidebar panels or exit the viewer lightbox"
-                icon={<X className="size-3.5 text-red-500" />}
+                label="Close or Exit"
+                description="Close open panels or exit the viewer"
+                icon={<X className="size-3.5" aria-hidden="true" />}
               />
             </div>
           </div>
 
           {/* Section: General Gallery */}
           <div className="space-y-1">
-            <div className="flex items-center gap-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <PanelLeft className="size-3 text-violet-500" />
-              <span>Gallery & App Navigation</span>
+            <div className="flex items-center gap-2 px-2 text-xs font-semibold text-muted-foreground">
+              <PanelLeft className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>Gallery & Navigation</span>
             </div>
             <div className="divide-y divide-border/30">
               <ShortcutItem
                 keys={["?"]}
-                label="Shortcuts Cheatsheet"
-                description="Display or dismiss this keyboard shortcuts modal"
-                icon={<Keyboard className="size-3.5 text-violet-500" />}
+                label="Shortcuts Reference"
+                description="Open or close this keyboard shortcuts modal"
+                icon={<Keyboard className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["T"]}
-                label="Toggle Dark / Light Theme"
-                description="Instantly switch application appearance mode"
-                icon={<SunMoon className="size-3.5 text-amber-500" />}
+                label="Toggle Theme"
+                description="Switch between Light and Dark mode"
+                icon={<SunMoon className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={[isApple ? "⌘" : "Ctrl", "B"]}
                 label="Toggle Navigation Sidebar"
-                description="Expand or collapse the main app sidebar"
-                icon={<PanelLeft className="size-3.5 text-sky-500" />}
+                description="Expand or collapse the main app sidebar (or press B)"
+                icon={<PanelLeft className="size-3.5" aria-hidden="true" />}
               />
               <ShortcutItem
                 keys={["Esc"]}
                 label="Deselect Media"
                 description="Cancel multi-selection drawer in photo gallery"
-                icon={<X className="size-3.5 text-muted-foreground" />}
+                icon={<X className="size-3.5" aria-hidden="true" />}
               />
             </div>
           </div>

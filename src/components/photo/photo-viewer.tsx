@@ -35,7 +35,6 @@ import {
   Play,
   RotateCcwSquare,
   Share2Icon,
-  Sparkles,
   Trash2Icon,
   Wifi,
   WifiOff,
@@ -140,36 +139,11 @@ type OriginalPhoto = {
   key: string
 }
 
-type OriginalProgress = {
-  // Number of bytes currently loaded.
-  loaded: number
-  // The total number of bytes of the current original image.
-  total: number
-}
-
 type PreviewRequestMap = Map<string, () => void>
-
-type LoadOriginalImageParams = {
-  photoId: string
-  src: string
-  totalSize: number
-  setOriginalPhoto: (photo: OriginalPhoto | null) => void
-  setOriginalProgress: (progress: OriginalProgress | null) => void
-  setShowOriginalProgress: (show: boolean) => void
-  setOriginalError: (error: boolean) => void
-  abortOriginalRef: { current: (() => void) | null }
-  hideTimerRef: { current: ReturnType<typeof setTimeout> | null }
-  setPhotoCache: (photoId: string, src: string) => void
-}
 
 // Generate fade-in and fade-out styles based on the display state of the action button.
 function getActionVisibleClass(showActions: boolean) {
   return showActions ? "opacity-100" : "pointer-events-none opacity-0"
-}
-
-// Format the number of bytes into MB.
-function formatMB(size: number) {
-  return `${(size / 1024 / 1024).toFixed(1)}MB`
 }
 
 // Close all preview image requests, and clear the current request Map.
@@ -181,82 +155,7 @@ function closePreviewRequests(requests: PreviewRequestMap) {
   })
 }
 
-// Load the original image and directly update the status related to the original image in the viewer.
-function loadOriginalImage({
-  photoId,
-  src,
-  totalSize,
-  setOriginalPhoto,
-  setOriginalProgress,
-  setShowOriginalProgress,
-  setOriginalError,
-  abortOriginalRef,
-  hideTimerRef,
-  setPhotoCache,
-}: LoadOriginalImageParams) {
-  const xhr = new XMLHttpRequest()
-  const abortOriginal = () => {
-    xhr.abort()
-  }
-
-  function clearCurrentRequest() {
-    if (abortOriginalRef.current === abortOriginal) {
-      abortOriginalRef.current = null
-    }
-  }
-
-  if (hideTimerRef.current) {
-    clearTimeout(hideTimerRef.current)
-    hideTimerRef.current = null
-  }
-  setShowOriginalProgress(true)
-  setOriginalError(false)
-  setOriginalProgress({
-    loaded: 0,
-    total: totalSize,
-  })
-
-  xhr.open("GET", src)
-  xhr.responseType = "arraybuffer"
-  xhr.onprogress = (event) => {
-    setOriginalProgress({
-      loaded: event.loaded,
-      total: event.lengthComputable ? event.total : totalSize,
-    })
-  }
-  xhr.onload = () => {
-    if (xhr.status >= 200 && xhr.status < 300) {
-      setOriginalProgress({
-        loaded: xhr.response.byteLength,
-        total: xhr.response.byteLength,
-      })
-      setPhotoCache(photoId, src)
-      setOriginalPhoto({
-        key: src,
-      })
-
-      hideTimerRef.current = setTimeout(() => {
-        hideTimerRef.current = null
-        setShowOriginalProgress(false)
-      }, 800)
-    } else {
-      setOriginalError(true)
-      setShowOriginalProgress(true)
-    }
-    clearCurrentRequest()
-  }
-  xhr.onerror = () => {
-    setOriginalError(true)
-    setShowOriginalProgress(true)
-    clearCurrentRequest()
-  }
-  xhr.onabort = () => {
-    clearCurrentRequest()
-  }
-  xhr.send()
-
-  return abortOriginal
-}
+// Load the original image helper removed; progressive preview loads directly.
 
 // Silently load preview, Replace the current display image after the request is completed.
 function loadPreviewImage(
@@ -312,45 +211,6 @@ function loadPreviewImage(
   }
 
   img.src = src
-}
-
-// Render original progress button.
-function OriginalProgressButton({
-  progress,
-  error,
-}: {
-  progress: OriginalProgress | null
-  error: boolean
-}) {
-  const t = useTranslations("photos.viewer")
-  if (!progress) {
-    return null
-  }
-
-  const percent = Math.round((progress.loaded / progress.total) * 100)
-
-  return (
-    <Button
-      type="button"
-      variant="secondary"
-      className="absolute right-[max(0.75rem,env(safe-area-inset-right))] md:right-4 bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-20 z-[450] h-auto gap-3 rounded-xl bg-black/80 px-3 py-2 text-white transition-opacity duration-200 hover:bg-black/80 pointer-events-auto"
-    >
-      {error ? (
-        <CircleAlertIcon className="size-4 text-red-500" />
-      ) : (
-        <LoaderCircleIcon className="size-4 animate-spin text-white" />
-      )}
-      <span className="flex flex-col items-start leading-none">
-        <span className={["text-xs font-medium", error ? "text-red-500" : "text-white"].join(" ")}>
-          <span className="text-xs mr-[1px]"> {error ? t("loadFailed") : t("loading")} </span>
-          {!error && <span className="text-white/70"> {percent}%</span>}
-        </span>
-        <span className="text-xs text-white/70">
-          {formatMB(progress.loaded)} / {formatMB(progress.total)}
-        </span>
-      </span>
-    </Button>
-  )
 }
 
 // Render previous slide button on desktop.
@@ -557,7 +417,7 @@ function KeyboardShortcutsViewerButton({
             type="button"
             size="icon"
             variant="secondary"
-            className="rounded-full bg-black/40 text-white transition-opacity duration-200 hover:bg-black/60 cursor-pointer pointer-events-auto"
+            className="hidden md:inline-flex rounded-full bg-black/40 text-white transition-opacity duration-200 hover:bg-black/60 cursor-pointer pointer-events-auto"
             onClick={openShortcuts}
             tabIndex={showActions ? 0 : -1}
           >
@@ -889,7 +749,7 @@ function AlbumOverlayBadge({
 
   return (
     <div
-      className="absolute top-14 left-2 md:top-16 md:left-3 z-40 flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs text-white backdrop-blur-md border border-white/15 shadow-lg select-none max-w-[85vw] md:max-w-md pointer-events-auto"
+      className="absolute top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-[max(0.75rem,env(safe-area-inset-left))] md:top-16 md:left-3 z-40 flex items-center gap-1.5 rounded-full bg-black/75 px-3 py-1 text-xs text-white border border-white/15 select-none max-w-[calc(100vw-1.5rem)] md:max-w-md pointer-events-auto"
       onClick={(e) => e.stopPropagation()}
     >
       <FolderIcon className="size-3.5 text-primary shrink-0 pointer-events-none" />
@@ -1515,9 +1375,9 @@ function PhotoSlideImage({
 
       {/* Floating HD Ready Success Badge */}
       {loaded && showHdBadge && isActive && (
-        <div className="pointer-events-none absolute bottom-36 sm:bottom-40 md:bottom-44 z-30 flex items-center gap-1.5 rounded-full bg-emerald-950/85 px-3.5 py-1 text-xs font-medium text-emerald-300 shadow-xl backdrop-blur-xl border border-emerald-500/30 animate-in fade-in zoom-in-95 duration-200">
-          <Sparkles className="size-3 text-emerald-400 shrink-0" />
-          <span className="font-semibold text-[11px] sm:text-xs">HD Quality Ready</span>
+        <div className="pointer-events-none absolute bottom-36 sm:bottom-40 md:bottom-44 z-30 flex items-center gap-1.5 rounded-full bg-emerald-950/90 px-3.5 py-1 text-xs font-medium text-emerald-300 border border-emerald-500/30">
+          <CheckIcon className="size-3 text-emerald-400 shrink-0" aria-hidden="true" />
+          <span className="font-semibold text-[11px] sm:text-xs">HD Ready</span>
         </div>
       )}
 
@@ -1614,11 +1474,8 @@ export function PhotoViewer({
   const setInfoOpen = usePhotoStore((state) => state.setInfoOpen)
   const [infoTab, setInfoTab] = useState<"info" | "comments">("info")
 
-  // Loaded original & progress states
+  // Loaded original state
   const [originalPhoto, setOriginalPhoto] = useState<OriginalPhoto | null>(null)
-  const [originalProgress, setOriginalProgress] = useState<OriginalProgress | null>(null)
-  const [showOriginalProgress, setShowOriginalProgress] = useState(false)
-  const [originalError, setOriginalError] = useState(false)
 
   // UI visibility & presentation mode
   const [showActions, setShowActions] = useState(true)
@@ -1655,13 +1512,11 @@ export function PhotoViewer({
   const getPhotoCache = usePhotoStore((state) => state.getPhotoCache)
   const setPhotoCache = usePhotoStore((state) => state.setPhotoCache)
 
-  const abortOriginalRef = useRef<(() => void) | null>(null)
   const previewRequestsRef = useRef<PreviewRequestMap>(new Map())
   const currentPhotoIdRef = useRef<string | null>(photos[index]?.photoId ?? null)
   const openScrollYRef = useRef(typeof window === "undefined" ? 0 : window.scrollY)
   const historyPushedRef = useRef(false)
   const onBrowserBackRef = useRef(onBrowserBack)
-  const originalProgressHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastViewedMapRef = useRef<Map<string, number>>(new Map())
 
   // Sub-dialog states
@@ -2233,6 +2088,13 @@ export function PhotoViewer({
   }, [open])
 
   useEffect(() => {
+    usePhotoStore.getState().setViewerOpen(open)
+    return () => {
+      usePhotoStore.getState().setViewerOpen(false)
+    }
+  }, [open])
+
+  useEffect(() => {
     if (!open) return
 
     // Prevent iOS Safari and mobile browser rubberband bounce while viewer is active
@@ -2244,10 +2106,6 @@ export function PhotoViewer({
     return () => {
       document.body.style.overflow = prevOverflow
       document.body.style.overscrollBehavior = prevOverscroll
-      if (originalProgressHideTimerRef.current) {
-        clearTimeout(originalProgressHideTimerRef.current)
-      }
-      abortOriginalRef.current?.()
       closePreviewRequests(previewRequestsRef.current)
       requestAnimationFrame(restoreListScroll)
     }
@@ -2276,15 +2134,7 @@ export function PhotoViewer({
       trackVisitorMedia(photo.photoId, "view")
     }
 
-    if (originalProgressHideTimerRef.current) {
-      clearTimeout(originalProgressHideTimerRef.current)
-      originalProgressHideTimerRef.current = null
-    }
-    abortOriginalRef.current?.()
     closePreviewRequests(previewRequestsRef.current)
-    setOriginalProgress(null)
-    setOriginalError(false)
-    setShowOriginalProgress(false)
 
     if (!preview) return
 
@@ -2437,6 +2287,10 @@ export function PhotoViewer({
   return (
     <div
       ref={viewerContainerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={photos[viewIndex]?.name || "Media viewer"}
+      data-dark-surface="true"
       data-yarl-viewer-open="true"
       className={cn(
         "fixed inset-0 z-[1000] bg-black select-none overflow-hidden touch-none overscroll-none photo-viewer",
@@ -2724,16 +2578,12 @@ export function PhotoViewer({
       </div>
 
       {isSlideshowActive && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 animate-in fade-in zoom-in-95">
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/70 dark:bg-zinc-900/80 backdrop-blur-md border border-white/20 text-white text-xs font-medium shadow-2xl">
-            <Play className="size-3 text-amber-400 fill-amber-400 animate-pulse" />
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300">
+          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/80 border border-white/20 text-white text-xs font-medium shadow-xl">
+            <Play className="size-3 text-amber-400 fill-amber-400" aria-hidden="true" />
             <span>Auto-Slideshow (Space to pause)</span>
           </div>
         </div>
-      )}
-
-      {showOriginalProgress && !isCinematicMode && (
-        <OriginalProgressButton progress={originalProgress} error={originalError} />
       )}
 
       <AlbumOverlayBadge
@@ -2779,9 +2629,9 @@ export function PhotoViewer({
               : "opacity-100 translate-y-0 scale-100 animate-in fade-in zoom-in-95 duration-300"
           )}
         >
-          <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-black/80 dark:bg-neutral-900/85 backdrop-blur-xl border border-white/20 text-white shadow-2xl ring-1 ring-black/40">
+          <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-black/85 border border-white/20 text-white shadow-xl">
             <div className="flex items-center text-emerald-400">
-              <ChevronsUpDownIcon className="size-3.5 animate-pulse" />
+              <ChevronsUpDownIcon className="size-3.5" aria-hidden="true" />
             </div>
             <span className="text-[11px] sm:text-xs font-medium tracking-wide">
               Swipe ↑↓ to dismiss

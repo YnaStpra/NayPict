@@ -117,32 +117,35 @@ export function LoginForm({
               <FieldGroup>
                 <Field>
                   <div className="flex flex-col gap-2">
-                    <label className="text-xs font-medium text-muted-foreground">
+                    <label htmlFor="login-totp-code" className="text-xs font-medium text-muted-foreground">
                       Google Authenticator Verification Code (6 Digits)
                     </label>
                     <Input
+                      id="login-totp-code"
                       type="text"
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                       pattern="[0-9]*"
                       maxLength={6}
                       placeholder="000000"
                       value={totpCode}
                       onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
-                      className="bg-white/50 text-center tracking-[0.5em] text-lg font-mono"
+                      className="text-center tracking-[0.5em] text-lg font-mono"
                       autoFocus
                       required
                     />
                   </div>
                 </Field>
                 <Field className="mt-2 flex flex-col gap-2">
-                  <Button type="submit" disabled={loading || totpCode.length !== 6}>
-                    {loading && <LoaderCircle className="animate-spin mr-2" />}
+                  <Button type="submit" className="min-h-11 sm:min-h-9 h-auto" disabled={loading || totpCode.length !== 6}>
+                    {loading && <LoaderCircle className="animate-spin mr-2" aria-hidden="true" />}
                     Verify & Sign In
                   </Button>
                   {onBackToLogin && (
                     <Button
                       type="button"
                       variant="ghost"
+                      className="min-h-11 sm:min-h-9 h-auto"
                       onClick={onBackToLogin}
                       disabled={loading}
                     >
@@ -154,22 +157,30 @@ export function LoginForm({
             ) : (
               <FieldGroup>
                 <Field>
+                  <label htmlFor="login-username" className="text-xs font-medium text-muted-foreground">
+                    {t("username")}
+                  </label>
                   <Input
+                    id="login-username"
                     type="text"
+                    autoComplete="username"
                     placeholder={t("username")}
                     value={form.username}
                     onChange={(event) => updateField("username", event.target.value)}
-                    className="bg-white/50"
                     required
                   />
                 </Field>
                 <Field>
+                  <label htmlFor="login-password" className="text-xs font-medium text-muted-foreground">
+                    {t("password")}
+                  </label>
                   <Input
+                    id="login-password"
                     type="password"
+                    autoComplete="current-password"
                     placeholder={t("password")}
                     value={form.password}
                     onChange={(event) => updateField("password", event.target.value)}
-                    className="bg-white/50"
                     required
                   />
                 </Field>
@@ -179,8 +190,8 @@ export function LoginForm({
                   className="flex justify-center my-1"
                 />
                 <Field className="mb-2 flex flex-col gap-2">
-                  <Button type="submit" disabled={loading || passkeyLoading}>
-                    {loading && <LoaderCircle className="animate-spin" />}
+                  <Button type="submit" className="min-h-11 sm:min-h-9 h-auto" disabled={loading || passkeyLoading}>
+                    {loading && <LoaderCircle className="animate-spin" aria-hidden="true" />}
                     {t("signIn")}
                   </Button>
                   {passkeySupported && onPasskeyLogin && (
@@ -189,12 +200,12 @@ export function LoginForm({
                       variant="outline"
                       disabled={loading || passkeyLoading}
                       onClick={() => onPasskeyLogin(form.username.trim() || undefined, turnstileToken || undefined)}
-                      className="gap-2"
+                      className="gap-2 min-h-11 sm:min-h-9 h-auto"
                     >
                       {passkeyLoading ? (
-                        <LoaderCircle className="size-4 animate-spin" />
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                       ) : (
-                        <KeyRound className="size-4" />
+                        <KeyRound className="size-4" aria-hidden="true" />
                       )}
                       <span>Sign in with Passkey</span>
                     </Button>

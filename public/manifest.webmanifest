@@ -2,7 +2,7 @@
   "id": "/",
   "name": "NayPict - Photo Gallery",
   "short_name": "NayPict",
-  "description": "A modern, elegant web-based photo gallery and exhibition.",
+  "description": "Self-hosted photo and video gallery.",
   "start_url": "/photos",
   "scope": "/",
   "display": "standalone",
@@ -12,7 +12,7 @@
     "minimal-ui"
   ],
   "orientation": "any",
-  "background_color": "#141414",
+  "background_color": "#ffffff",
   "theme_color": "#141414",
   "categories": [
     "photography",
@@ -22,9 +22,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Explore Photos",
+      "name": "Browse Gallery",
       "short_name": "Gallery",
-      "description": "View the curated photo gallery",
+      "description": "Open the curated photo gallery",
       "url": "/photos",
       "icons": [
         {
@@ -48,9 +48,9 @@
       ]
     },
     {
-      "name": "Photo Map",
+      "name": "Media Map",
       "short_name": "Map",
-      "description": "Explore photos on the world map",
+      "description": "View geotagged photos on the map",
       "url": "/map",
       "icons": [
         {
@@ -72,7 +72,13 @@
       "src": "/naypict-icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "maskable any"
+      "purpose": "any"
+    },
+    {
+      "src": "/naypict-icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

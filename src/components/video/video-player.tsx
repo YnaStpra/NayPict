@@ -14,7 +14,7 @@ import {
   Loader2,
   Wifi,
   WifiOff,
-  Sparkles,
+  Sun,
   PictureInPicture2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -89,6 +89,11 @@ export const VideoPlayer = memo(function VideoPlayer({
   const seekSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
+  const [videoResolution, setVideoResolution] = useState<string | null>(null)
+
+  useEffect(() => {
+    setVideoResolution(null)
+  }, [src])
 
   // Hold Screen Wake Lock during active playback to prevent display sleeping on mobile & laptops
   useWakeLock(isPlaying)
@@ -450,6 +455,16 @@ export const VideoPlayer = memo(function VideoPlayer({
     setDuration(video.duration || 0)
     if (video.videoWidth && video.videoHeight) {
       setRawIsVideoLandscape(video.videoWidth > video.videoHeight)
+      const shortEdge = Math.min(video.videoWidth, video.videoHeight)
+      if (shortEdge >= 2160) {
+        setVideoResolution("4K")
+      } else if (shortEdge >= 1080) {
+        setVideoResolution("1080p")
+      } else if (shortEdge >= 720) {
+        setVideoResolution("720p")
+      } else if (shortEdge > 0) {
+        setVideoResolution(`${shortEdge}p`)
+      }
     }
     setIsLoading(false)
 
@@ -1005,14 +1020,19 @@ export const VideoPlayer = memo(function VideoPlayer({
   // Keyboard controls (Space = play/pause, Left/Right = 5s skip, M = mute)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
       if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
+        target &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement ||
+          target.isContentEditable)
       ) {
         return
       }
 
-      if (e.key === " " || e.code === "Space") {
+      if ((e.key === " " || e.code === "Space") && !(target instanceof HTMLButtonElement)) {
         e.preventDefault()
         togglePlay()
       } else if (e.key === "ArrowLeft") {
@@ -1328,17 +1348,17 @@ export const VideoPlayer = memo(function VideoPlayer({
         </button>
       )}
 
-      {/* Top Floating Glass Badge for Video Tag (Shifted right to avoid overlapping back/close button or exit button) */}
+      {/* Top Floating Tag */}
       <div
         className={cn(
-          "absolute top-2.5 md:top-3.5 z-20 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white/90 backdrop-blur-md border border-white/10 transition-all duration-300",
+          "absolute top-2.5 md:top-3.5 z-20 flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-semibold text-white/95 border border-white/10 transition-all duration-300",
           isFullscreen && !isCinematicMode ? "left-24 md:left-28" : "left-13 md:left-15",
           showControls ? "opacity-100" : "opacity-0 pointer-events-none"
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-        <span>720p HD</span>
+        <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+        <span>{videoResolution || "Video"}</span>
       </div>
 
       {/* Bottom Floating Control Bar */}
@@ -1430,11 +1450,25 @@ export const VideoPlayer = memo(function VideoPlayer({
         <div
           ref={timelineTrackRef}
           role="slider"
+          tabIndex={showControls ? 0 : -1}
           aria-label="Video timeline scrubber"
           aria-valuemin={0}
           aria-valuemax={duration || 100}
-          aria-valuenow={displayTime}
-          className="relative flex items-center w-full h-8 mb-1 group/scrubber cursor-pointer touch-none select-none py-2"
+          aria-valuenow={Math.round(displayTime)}
+          className="relative flex items-center w-full h-8 mb-1 group/scrubber cursor-pointer touch-none select-none py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-sm"
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") {
+              e.preventDefault()
+              e.stopPropagation()
+              seekVideo(Math.max(0, displayTime - 5))
+              pingActivity()
+            } else if (e.key === "ArrowRight") {
+              e.preventDefault()
+              e.stopPropagation()
+              seekVideo(Math.min(duration, displayTime + 5))
+              pingActivity()
+            }
+          }}
           onPointerDown={handleScrubberPointerDown}
           onPointerMove={handleScrubberPointerMove}
           onPointerUp={handleScrubberPointerUp}
@@ -1570,15 +1604,15 @@ export const VideoPlayer = memo(function VideoPlayer({
                 toggleAmbient()
               }}
               className={cn(
-                "p-1.5 rounded-lg transition-all duration-200 cursor-pointer relative",
+                "min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 flex items-center justify-center rounded-lg transition-colors duration-200 cursor-pointer relative",
                 ambientEnabled
-                  ? "text-amber-300 hover:text-amber-200 bg-amber-400/15 border border-amber-400/30 shadow-[0_0_12px_rgba(251,191,36,0.35)]"
-                  : "text-white/60 hover:text-white hover:bg-white/15"
+                  ? "text-amber-300 hover:text-amber-200 bg-amber-400/15 border border-amber-400/30"
+                  : "text-white/75 hover:text-white hover:bg-white/15"
               )}
-              title={ambientEnabled ? "Disable Ambient Mode (Cinema Glow)" : "Enable Ambient Mode (Cinema Glow)"}
+              title={ambientEnabled ? "Disable Ambient Mode" : "Enable Ambient Mode"}
               aria-label={ambientEnabled ? "Disable Ambient Mode" : "Enable Ambient Mode"}
             >
-              <Sparkles className="size-4.5" />
+              <Sun className="size-4.5" aria-hidden="true" />
             </button>
 
             <button
@@ -1590,11 +1624,11 @@ export const VideoPlayer = memo(function VideoPlayer({
                   void video.play().then(() => setIsPlaying(true)).catch(() => {})
                 }
               }}
-              className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+              className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
               title="Replay from start"
               aria-label="Replay video"
             >
-              <RotateCcw className="size-4.5" />
+              <RotateCcw className="size-4.5" aria-hidden="true" />
             </button>
 
             <button
@@ -1604,7 +1638,7 @@ export const VideoPlayer = memo(function VideoPlayer({
                 togglePip()
               }}
               className={cn(
-                "p-1.5 rounded-lg transition-colors cursor-pointer",
+                "min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 flex items-center justify-center rounded-lg transition-colors cursor-pointer",
                 isPipActive
                   ? "text-sky-400 bg-sky-500/20 border border-sky-400/40"
                   : "text-white/80 hover:text-white hover:bg-white/15"
@@ -1612,7 +1646,7 @@ export const VideoPlayer = memo(function VideoPlayer({
               title={isPipActive ? "Exit Picture-in-Picture" : "Picture-in-Picture"}
               aria-label="Toggle Picture-in-Picture"
             >
-              <PictureInPicture2 className="size-4.5" />
+              <PictureInPicture2 className="size-4.5" aria-hidden="true" />
             </button>
 
             <button
@@ -1621,11 +1655,11 @@ export const VideoPlayer = memo(function VideoPlayer({
                 e.stopPropagation()
                 toggleFullscreen()
               }}
-              className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+              className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
               aria-label="Toggle fullscreen"
             >
-              {isFullscreen ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+              {isFullscreen ? <Minimize className="size-5" aria-hidden="true" /> : <Maximize className="size-5" aria-hidden="true" />}
             </button>
           </div>
         </div>

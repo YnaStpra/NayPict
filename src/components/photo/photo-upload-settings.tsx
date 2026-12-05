@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useTranslations } from "next-intl"
 
+import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 
@@ -111,14 +112,17 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
           </span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">Auto-compress before upload</span>
+          <Label htmlFor="upload-compress-image" className="text-xs text-muted-foreground font-normal cursor-pointer">
+            Auto-compress before upload
+          </Label>
           <Switch
+            id="upload-compress-image"
             checked={settings.compressImage}
             onCheckedChange={(compressImage) => updateSettings({ compressImage })}
           />
         </div>
         <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-          Significantly reduces file size by 60%-85% while preserving visual photo clarity.
+          Reduces file size by 60%-85% while keeping high visual clarity.
         </p>
       </div>
 
@@ -127,18 +131,21 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
         <div className="flex items-center justify-between text-sm font-medium">
           <span>Compress Video Size</span>
           <span className="text-xs font-semibold px-2 py-0.5 rounded bg-muted text-foreground">
-            {settings.compressVideo ? "Smart 720p HD (H.264/WebM)" : "Original"}
+            {settings.compressVideo ? "720p HD (MP4/WebM)" : "Original"}
           </span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">Auto-compress before upload</span>
+          <Label htmlFor="upload-compress-video" className="text-xs text-muted-foreground font-normal cursor-pointer">
+            Auto-compress before upload
+          </Label>
           <Switch
+            id="upload-compress-video"
             checked={settings.compressVideo}
             onCheckedChange={(compressVideo) => updateSettings({ compressVideo })}
           />
         </div>
         <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">
-          Downscales 4K / 1080p videos to optimized 720p HD (~1.5 Mbps) for ultra-low file sizes with near-original visual fidelity.
+          Downscales 4K / 1080p videos to 720p HD (~1.1 Mbps) to reduce file size.
         </p>
       </div>
 
@@ -146,7 +153,7 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between text-sm font-medium">
           <span>Photo Upload Workers</span>
-          <span className="text-xs font-bold px-2 py-0.5 rounded bg-muted text-foreground">
+          <span className="text-xs font-bold px-2 py-0.5 rounded bg-muted text-foreground tabular-nums">
             {settings.photoConcurrency} parallel (max 8)
           </span>
         </div>
@@ -154,6 +161,7 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
           min={1}
           max={8}
           step={1}
+          aria-label="Photo Upload Workers"
           value={[settings.photoConcurrency]}
           onValueChange={(value) => updateSettings({ photoConcurrency: value[0] })}
         />
@@ -166,7 +174,7 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between text-sm font-medium">
           <span>Video Upload &amp; Compress Workers</span>
-          <span className="text-xs font-bold px-2 py-0.5 rounded bg-muted text-foreground">
+          <span className="text-xs font-bold px-2 py-0.5 rounded bg-muted text-foreground tabular-nums">
             {settings.videoConcurrency} parallel (max 4)
           </span>
         </div>
@@ -174,6 +182,7 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
           min={1}
           max={4}
           step={1}
+          aria-label="Video Upload & Compress Workers"
           value={[settings.videoConcurrency]}
           onValueChange={(value) => updateSettings({ videoConcurrency: value[0] })}
         />
@@ -181,9 +190,12 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
           Parallel compression and upload workers for videos (capped at 4 to prevent hardware encoder overload).
         </p>
       </div>
-      <div className="flex flex-col gap-2">
-        <div className="text-sm font-medium">{t("retryFailedUploads")}</div>
+      <div className="flex items-center justify-between gap-2 pt-1 border-t border-border">
+        <Label htmlFor="upload-retry-failed" className="text-sm font-medium cursor-pointer">
+          {t("retryFailedUploads")}
+        </Label>
         <Switch
+          id="upload-retry-failed"
           checked={settings.retryOnFail}
           onCheckedChange={(retryOnFail) => updateSettings({ retryOnFail })}
         />

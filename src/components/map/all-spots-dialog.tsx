@@ -281,14 +281,14 @@ export function AllSpotsDialog({
                           <span className="text-xs font-bold text-foreground truncate max-w-[240px]">
                             {topPhoto?.name}
                           </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
                             {spot.photos.length} Photos
                           </span>
                         </div>
 
                         {/* Coordinates */}
-                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-mono truncate">
-                          <Compass className="size-3.5 text-emerald-500 shrink-0" />
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums truncate">
+                          <Compass className="size-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                           <span title={dms}>
                             {spot.latitude.toFixed(5)}°, {spot.longitude.toFixed(5)}°
                           </span>
@@ -305,17 +305,17 @@ export function AllSpotsDialog({
                     </div>
 
                     {/* Right Side: Action Buttons */}
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 self-end sm:self-center">
                       {/* View in Lightbox */}
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
                         onClick={() => onOpenViewer(spot.photos, 0)}
-                        className="h-8.5 px-2.5 text-xs rounded-xl gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
+                        className="min-h-10 sm:min-h-8 h-auto px-2.5 text-xs rounded-xl gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
                         title="Open media fullscreen"
                       >
-                        <Eye className="size-3.5" />
+                        <Eye className="size-3.5" aria-hidden="true" />
                         <span className="hidden md:inline">Open</span>
                       </Button>
 
@@ -328,10 +328,10 @@ export function AllSpotsDialog({
                           onSelectSpot(spot)
                           onOpenChange(false)
                         }}
-                        className="h-8.5 px-2.5 text-xs rounded-xl gap-1.5 border-border/80 hover:bg-muted cursor-pointer"
+                        className="min-h-10 sm:min-h-8 h-auto px-2.5 text-xs rounded-xl gap-1.5 border-border/80 hover:bg-muted cursor-pointer"
                         title="Fly camera to this spot"
                       >
-                        <LocateFixed className="size-3.5 text-primary" />
+                        <LocateFixed className="size-3.5 text-primary" aria-hidden="true" />
                         <span>View on Map</span>
                       </Button>
 
@@ -347,10 +347,10 @@ export function AllSpotsDialog({
                             "noopener,noreferrer"
                           )
                         }}
-                        className="h-8.5 px-2.5 text-xs rounded-xl gap-1.5 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer shadow-xs"
+                        className="min-h-10 sm:min-h-8 h-auto px-2.5 text-xs rounded-xl gap-1.5 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/10 cursor-pointer shadow-xs"
                         title="Open Google Street View 360° panorama"
                       >
-                        <Compass className="size-3.5 text-amber-500" />
+                        <Compass className="size-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
                         <span className="hidden md:inline">360°</span>
                       </Button>
 
@@ -361,10 +361,10 @@ export function AllSpotsDialog({
                         onClick={() => {
                           onEditSpot(spot)
                         }}
-                        className="h-8.5 px-3 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold gap-1.5 shadow-xs cursor-pointer"
+                        className="min-h-10 sm:min-h-8 h-auto px-3 text-xs rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-semibold gap-1.5 shadow-xs cursor-pointer"
                         title="Edit location coordinates for all media at this spot"
                       >
-                        <MapPin className="size-3.5" />
+                        <MapPin className="size-3.5" aria-hidden="true" />
                         <span>Edit Spot</span>
                       </Button>
                     </div>

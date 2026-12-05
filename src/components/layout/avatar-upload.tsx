@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import Cropper, { type Area, type Point } from "react-easy-crop"
 import "react-easy-crop/react-easy-crop.css"
+import { toast } from "sonner"
 
 import { Dialog } from "@/components/common/dialog"
+import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { userSetAvatar } from "@/request/user"
 import { useTranslations } from "next-intl"
@@ -12,7 +14,6 @@ import { useTranslations } from "next-intl"
 interface AvatarUploadProps {
   open: boolean
   image: string
-  name: string
   onOpenChange: (open: boolean) => void
   onAvatarChange: (avatarKey: string) => void
 }
@@ -65,46 +66,38 @@ async function getCroppedAvatar(src: string, crop: Area) {
 export function AvatarUpload({ open, image, onOpenChange, onAvatarChange }: AvatarUploadProps) {
   const t = useTranslations("layout.avatar")
 
-  // cropperImage Delay binding to Cropper, Avoid measuring in advance when the pop-up layout is not stable.
-  const [cropperImage, setCropperImage] = useState("")
-  // crop Save the dragged position of the image in the crop window.
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 })
-  // zoom Save the zoom ratio of the image in the crop window.
   const [zoom, setZoom] = useState(1)
-  // croppedAreaPixels Save the original image pixel area corresponding to the current cropping window.
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
+  const [saving, setSaving] = useState(false)
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setCropperImage(image)
-    }, 100)
-
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [image])
-
-  // Save current cropping area, Generate avatar when click to save.
+  // Save current cropping area, generate avatar when click to save.
   function completeCrop(_: Area, nextAreaPixels: Area) {
     setCroppedAreaPixels(nextAreaPixels)
   }
 
-  // Save the cropped avatar, and pass the result to the parent component.
+  // Save the cropped avatar and wait for upload before closing.
   async function saveAvatar() {
-
-    if (!croppedAreaPixels) {
-      onOpenChange(false)
+    if (!croppedAreaPixels || saving) {
+      if (!croppedAreaPixels) onOpenChange(false)
       return
     }
 
-    onOpenChange(false)
-
-    setTimeout(async () => {
+    setSaving(true)
+    try {
       const nextAvatar = await getCroppedAvatar(image, croppedAreaPixels)
+      if (!nextAvatar) {
+        toast.error("Unable to crop image. Please try another file.")
+        return
+      }
       const avatarKey = await userSetAvatar({ avatar: nextAvatar })
       onAvatarChange(avatarKey)
-    }, 100)
-
+      onOpenChange(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save profile picture")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -114,12 +107,13 @@ export function AvatarUpload({ open, image, onOpenChange, onAvatarChange }: Avat
       title={t("title")}
       showCloseButton={false}
       contentClassName="sm:max-w-md"
+      loading={saving}
       onConfirm={saveAvatar}
     >
       <div className="flex flex-col gap-4">
-        <div className="relative h-[360px] w-full overflow-hidden rounded-lg bg-muted">
+        <div className="relative h-[min(360px,45dvh)] w-full overflow-hidden rounded-lg bg-muted">
           <Cropper
-            image={cropperImage}
+            image={open ? image : undefined}
             crop={crop}
             zoom={zoom}
             aspect={1}
@@ -134,14 +128,19 @@ export function AvatarUpload({ open, image, onOpenChange, onAvatarChange }: Avat
             }}
           />
         </div>
-        <Slider
-          min={1}
-          max={3}
-          step={0.01}
-          value={[zoom]}
-          aria-label="Adjust profile picture zoom"
-          onValueChange={(value) => setZoom(value[0] ?? 1)}
-        />
+        <div className="space-y-1.5">
+          <Label htmlFor="avatar-zoom-slider" className="text-xs text-muted-foreground">
+            {t("zoomLabel")}
+          </Label>
+          <Slider
+            id="avatar-zoom-slider"
+            min={1}
+            max={3}
+            step={0.01}
+            value={[zoom]}
+            onValueChange={(value) => setZoom(value[0] ?? 1)}
+          />
+        </div>
       </div>
     </Dialog>
   )

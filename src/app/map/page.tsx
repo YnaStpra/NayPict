@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { ArrowLeft } from "lucide-react"
 
+import { useApp } from "@/app/provider"
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import {
   Breadcrumb,
@@ -21,26 +21,26 @@ import {
 import { Button } from "@/components/ui/button"
 import dynamic from "next/dynamic"
 
-// Dynamic Code Splitting: Lazy-load Leaflet map bundle with interactive skeleton loader to accelerate FCP and LCP
+// Dynamic Code Splitting: Lazy-load Leaflet map bundle with skeleton loader to accelerate FCP and LCP
 const PhotoMapView = dynamic(() => import("@/components/map/photo-map-view"), {
   ssr: false,
   loading: () => (
     <div className="w-full h-full flex flex-col items-center justify-center bg-muted/40 gap-3 text-muted-foreground">
       <div className="size-10 rounded-full border-2 border-border border-t-foreground animate-spin" />
-      <p className="text-xs font-mono">Loading interactive map explorer</p>
+      <p className="text-xs">Loading interactive map...</p>
     </div>
   ),
 })
 
 export default function MapPage() {
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const { sidebarOpen, setSidebarOpen } = useApp()
   const t = useTranslations("layout")
 
   return (
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
       <AppSidebar />
       <SidebarInset className="min-w-0 max-w-full h-dvh flex flex-col overflow-hidden">
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b transition-[width,height] ease-linear">
+        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 border-b transition-[width,height] ease-linear">
           <div className="flex min-w-0 items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1 cursor-pointer" />
             <Separator
@@ -59,9 +59,9 @@ export default function MapPage() {
           </div>
 
           <div className="flex items-center gap-2 px-4">
-            <Button asChild variant="ghost" size="sm" className="h-8 gap-1.5 text-xs rounded-xl text-muted-foreground hover:text-foreground">
+            <Button asChild variant="ghost" size="sm" className="min-h-11 md:min-h-8 h-auto gap-1.5 text-xs rounded-xl text-muted-foreground hover:text-foreground">
               <Link href="/photos">
-                <ArrowLeft className="size-3.5" />
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Gallery</span>
               </Link>
             </Button>

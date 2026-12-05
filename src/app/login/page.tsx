@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowRight, ShieldCheck, LogOut, LoaderCircle } from "lucide-react"
+import { ArrowLeft, ShieldCheck, LogOut, LoaderCircle } from "lucide-react"
 import { startAuthentication } from "@simplewebauthn/browser"
 import { LoginForm } from "@/components/login/login-form"
 import { login, logout } from "@/request/login"
@@ -140,23 +140,23 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative isolate flex min-h-screen w-full flex-col items-center justify-center gap-6 overflow-hidden bg-background p-4 sm:p-6 md:p-10">
+    <div className="relative isolate flex min-h-dvh w-full flex-col items-center justify-center gap-6 overflow-x-clip bg-background p-4 sm:p-6 md:p-10">
 
       {/* Top action bar: Back to Gallery & Theme Switcher */}
-      <div className="relative z-10 w-full max-w-sm flex items-center justify-between">
+      <div className="relative z-10 w-full max-w-sm flex items-center justify-between gap-2">
         <Link
           href="/photos"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
-          <ArrowLeft className="size-3.5" />
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
           <span>Back to Gallery</span>
         </Link>
-        <div className="w-36">
+        <div className="min-w-32">
           <ThemeSwitcher />
         </div>
       </div>
 
-      <div className="relative z-10 flex w-full max-w-sm flex-col gap-6">
+      <main id="main-content" tabIndex={-1} className="relative z-10 flex w-full max-w-sm flex-col gap-6 focus:outline-none">
         {checkingSession ? (
           <div className="flex h-64 items-center justify-center">
             <LoaderCircle className="size-7 animate-spin text-primary" />
@@ -192,7 +192,7 @@ export default function LoginPage() {
                     <span className="text-sm font-semibold truncate text-foreground">
                       {currentUser.username}
                     </span>
-                    <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-muted border border-border/60 text-muted-foreground">
+                    <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-muted border border-border/60 text-foreground">
                       {currentUser.type === UserTypeEnum.ADMIN ? "Admin" : "Member"}
                     </span>
                   </div>
@@ -204,26 +204,25 @@ export default function LoginPage() {
 
               {/* Primary Action Button: Enter Portal */}
               <Button
-                className="w-full gap-2 font-medium cursor-pointer shadow-sm"
+                className="w-full min-h-11 sm:min-h-9 h-auto gap-2 font-medium cursor-pointer shadow-sm"
                 onClick={() => router.push(currentUser.type === UserTypeEnum.ADMIN ? '/admin' : '/photos')}
               >
                 <span>
                   {currentUser.type === UserTypeEnum.ADMIN ? 'Enter Admin Portal' : 'Enter Photo Gallery'}
                 </span>
-                <ArrowRight className="size-4" />
               </Button>
 
               {/* Secondary Action: Sign Out / Switch Account */}
               <Button
                 variant="outline"
-                className="w-full gap-2 text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20 cursor-pointer"
+                className="w-full min-h-11 sm:min-h-9 h-auto gap-2 text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20 cursor-pointer"
                 disabled={loggingOut}
                 onClick={handleLogout}
               >
                 {loggingOut ? (
-                  <LoaderCircle className="size-4 animate-spin" />
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
                 ) : (
-                  <LogOut className="size-4" />
+                  <LogOut className="size-4" aria-hidden="true" />
                 )}
                 <span>Sign Out / Switch Account</span>
               </Button>
@@ -233,7 +232,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowLoginForm(true)}
-                  className="text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer hover:underline"
+                  className="min-h-10 sm:min-h-8 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer hover:underline"
                 >
                   Sign in with different credentials
                 </button>
@@ -247,9 +246,9 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowLoginForm(false)}
-                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer self-start"
+                className="inline-flex items-center gap-1.5 min-h-10 sm:min-h-8 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer self-start"
               >
-                <ArrowLeft className="size-3.5" />
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
                 <span>Back to active session ({currentUser.username})</span>
               </button>
             )}
@@ -267,7 +266,7 @@ export default function LoginPage() {
             />
           </>
         )}
-      </div>
+      </main>
     </div>
   )
 }

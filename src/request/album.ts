@@ -29,7 +29,7 @@ let cachedAlbumsTimestamp = 0;
 let inFlightAlbumPromise: Promise<AlbumVo[]> | null = null;
 
 // Invalidate in-memory album cache when mutations occur
-export function invalidateAlbumCache() {
+function invalidateAlbumCache() {
   cachedAlbums = null;
   cachedAlbumsTimestamp = 0;
 }

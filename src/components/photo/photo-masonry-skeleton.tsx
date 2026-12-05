@@ -39,6 +39,8 @@ export function PhotoMasonrySkeleton({ photos }: PhotoMasonrySkeletonProps) {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={src}
+                width={240}
+                height={photo.width && photo.height ? Math.round((240 * photo.height) / photo.width) : 240}
                 alt=""
                 loading="eager"
                 decoding="async"

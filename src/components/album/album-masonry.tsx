@@ -1,7 +1,6 @@
 "use client"
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, createContext, useContext } from "react"
-import { flushSync } from "react-dom"
 import {
   useMasonry,
   type Positioner,
@@ -321,22 +320,6 @@ export function AlbumMasonry({
     }
   }, [sidebarOpen])
 
-  if (!albums || albums.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[40vh] w-full text-center p-8">
-        <div className="flex size-20 items-center justify-center rounded-2xl bg-muted/50 border border-border/50 mb-4 shadow-sm">
-          <FolderOpen className="size-10 text-muted-foreground/70" />
-        </div>
-        <h3 className="text-xl font-semibold text-foreground mb-1">
-          {emptyTitle || "No albums yet"}
-        </h3>
-        <p className="text-sm text-muted-foreground max-w-sm">
-          {emptyDescription || "No albums yet."}
-        </p>
-      </div>
-    )
-  }
-
   const albumContextValue = useMemo<AlbumMasonryContextValue>(
     () => ({
       isArchived,
@@ -348,6 +331,22 @@ export function AlbumMasonry({
     }),
     [isArchived, onAlbumRename, onAlbumDelete, onAlbumChangeCover, onAlbumArchive, onAlbumUnarchive]
   )
+
+  if (!albums || albums.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[40dvh] w-full text-center p-8">
+        <div className="flex size-16 items-center justify-center rounded-2xl bg-muted/50 border border-border/50 mb-4">
+          <FolderOpen className="size-8 text-muted-foreground" aria-hidden="true" />
+        </div>
+        <h3 className="text-lg font-semibold text-foreground mb-1">
+          {emptyTitle || "No albums yet"}
+        </h3>
+        <p className="text-sm text-muted-foreground max-w-sm">
+          {emptyDescription || "Albums you create or sync will show up here."}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <AlbumMasonryContext.Provider value={albumContextValue}>

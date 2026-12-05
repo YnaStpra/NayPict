@@ -1,12 +1,10 @@
 (function () {
   try {
-    var t = localStorage.getItem('theme') || (document.cookie.match(/theme=([^;]+)/) || [])[1] || 'dark';
-    if (t === 'light') {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.classList.add('light');
-    } else {
-      document.documentElement.classList.remove('light');
-      document.documentElement.classList.add('dark');
-    }
+    var saved = localStorage.getItem('theme') || (document.cookie.match(/theme=([^;]+)/) || [])[1];
+    var t = saved === 'light' || saved === 'dark'
+      ? saved
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.classList.remove(t === 'light' ? 'dark' : 'light');
+    document.documentElement.classList.add(t);
   } catch (e) {}
 })();

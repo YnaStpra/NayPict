@@ -51,6 +51,7 @@ export default function Page() {
   const { initialSetting } = useSettingContext()
   // setting Save the system settings being edited on the current page.
   const [setting, setSetting] = useState<Setting>(initialSetting)
+  const [saving, setSaving] = useState(false)
 
   // Modify sync delete switch value.
   function changeSyncDelete(syncDelete: string) {
@@ -100,33 +101,12 @@ export default function Page() {
     }))
   }
 
-  // Modify right-click and drag protection switch value and auto-save immediately.
+  // Update right-click and drag protection value (saved consistently with Save button).
   function changeRightClickGuard(checked: boolean) {
-    const nextVal = checked ? SettingRightClickGuardEnum.ENABLE : SettingRightClickGuardEnum.DISABLE
-    const nextSetting = {
-      ...setting,
-      rightClickGuard: nextVal,
-    }
-    setSetting(nextSetting)
-
-    settingSet(nextSetting)
-      .then(() => {
-        if (typeof window !== "undefined") {
-          try {
-            sessionStorage.setItem("naypict_right_click_guard", String(checked))
-            localStorage.setItem("naypict_right_click_guard", String(checked))
-          } catch {}
-          window.dispatchEvent(
-            new CustomEvent("naypict:setting-changed", {
-              detail: { rightClickGuard: checked },
-            })
-          )
-        }
-        toast.success(checked ? "Right-click protection enabled" : "Right-click protection disabled")
-      })
-      .catch(() => {
-        toast.error("Failed to save setting")
-      })
+    setSetting((prev) => ({
+      ...prev,
+      rightClickGuard: checked ? SettingRightClickGuardEnum.ENABLE : SettingRightClickGuardEnum.DISABLE,
+    }))
   }
 
   // Modify hide public GPS location coordinates switch value.
@@ -138,24 +118,28 @@ export default function Page() {
   }
 
   // Save current system settings.
-  function saveSetting() {
-    settingSet(setting).then(() => {
+  async function saveSetting() {
+    setSaving(true)
+    try {
+      await settingSet(setting)
       if (typeof window !== "undefined") {
+        const isEnabled = setting.rightClickGuard === SettingRightClickGuardEnum.ENABLE
         try {
-          const isEnabled = setting.rightClickGuard === SettingRightClickGuardEnum.ENABLE
           sessionStorage.setItem("naypict_right_click_guard", String(isEnabled))
           localStorage.setItem("naypict_right_click_guard", String(isEnabled))
         } catch {}
         window.dispatchEvent(
           new CustomEvent("naypict:setting-changed", {
-            detail: {
-              rightClickGuard: setting.rightClickGuard === SettingRightClickGuardEnum.ENABLE,
-            },
+            detail: { rightClickGuard: isEnabled },
           })
         )
       }
       toast.success(t("saved"))
-    })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save settings.")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -163,7 +147,7 @@ export default function Page() {
       <AppSidebar />
       <SidebarInset>
         <header
-          className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b transition-[width,height] ease-linear">
+          className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 bg-background/95 border-b transition-[width,height] ease-linear">
           <div className="flex min-w-0 items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator
@@ -179,7 +163,7 @@ export default function Page() {
             </Breadcrumb>
           </div>
         </header>
-        <div className="mx-auto flex w-full max-w-5xl flex-col px-5 py-3 md:py-4">
+        <main id="main-content" tabIndex={-1} className="mx-auto flex w-full max-w-5xl flex-col px-5 py-3 md:py-4 pb-24 md:pb-10 focus:outline-none">
           <h1 className="text-xl font-semibold pb-3 md:pb-4">{t("basicFeatures")}</h1>
           <Separator className="my-4" />
           <div className="flex flex-col">
@@ -187,6 +171,7 @@ export default function Page() {
               <InputGroup className="w-30">
                 <InputGroupInput
                   id="clear-last"
+                  aria-label={t("scheduledCleanup")}
                   type="number"
                   min="0"
                   max="30"
@@ -218,12 +203,16 @@ export default function Page() {
             </SettingItem>
             <SettingItem title={t("photoDeduplication")} description={t("photoDeduplicationDescription")}>
               <Switch
+                id="photo-dedup-switch"
+                aria-label={t("photoDeduplication")}
                 checked={setting.photoDedup === SettingPhotoDedupEnum.ENABLE}
                 onCheckedChange={changePhotoDedup}
               />
             </SettingItem>
             <SettingItem title={t("onThisDay")} description={t("onThisDayDescription")}>
               <Switch
+                id="on-this-day-switch"
+                aria-label={t("onThisDay")}
                 checked={setting.onThisDay !== SettingOnThisDayEnum.DISABLE}
                 onCheckedChange={changeOnThisDay}
               />
@@ -234,6 +223,8 @@ export default function Page() {
             >
               <div className="flex flex-col gap-2.5 items-end">
                 <Switch
+                  id="watermark-switch"
+                  aria-label="Dynamic Copyright Watermark"
                   checked={setting.watermarkEnabled === SettingWatermarkEnum.ENABLE}
                   onCheckedChange={changeWatermarkEnabled}
                 />
@@ -241,6 +232,7 @@ export default function Page() {
                   <InputGroup className="w-56">
                     <InputGroupInput
                       id="watermark-text"
+                      aria-label="Watermark text"
                       type="text"
                       placeholder="e.g. © NayPict"
                       value={setting.watermarkText || ""}
@@ -252,18 +244,22 @@ export default function Page() {
             </SettingItem>
             <SettingItem
               title="Right-Click & Drag Protection"
-              description="Disable right-click saving and media dragging for guest visitors to protect your gallery from unauthorized copies."
+              description="Disable right-click saving and media dragging for guest visitors."
             >
               <Switch
+                id="right-click-guard-switch"
+                aria-label="Right-Click & Drag Protection"
                 checked={setting.rightClickGuard === SettingRightClickGuardEnum.ENABLE}
                 onCheckedChange={changeRightClickGuard}
               />
             </SettingItem>
             <SettingItem
               title="Hide Public GPS Location"
-              description="Strip latitude and longitude coordinates for guest visitors across albums and gallery to protect your location privacy."
+              description="Strip latitude and longitude coordinates for guest visitors across albums and gallery."
             >
               <Switch
+                id="hide-public-gps-switch"
+                aria-label="Hide Public GPS Location"
                 checked={setting.hidePublicGps === SettingHideGpsEnum.ENABLE}
                 onCheckedChange={changeHidePublicGps}
               />
@@ -274,11 +270,11 @@ export default function Page() {
             <DatabaseBackupCard />
           </div>
           <div className="mt-8 flex justify-end">
-            <Button type="button" onClick={saveSetting}>
-              {t("save")}
+            <Button type="button" onClick={saveSetting} disabled={saving} className="min-h-11 sm:min-h-9 h-auto px-6">
+              {saving ? "Saving..." : t("save")}
             </Button>
           </div>
-        </div>
+        </main>
       </SidebarInset>
     </SidebarProvider>
   )

@@ -86,7 +86,7 @@ export function AlbumReorderGrid({ albums, onSave, onCancel }: AlbumReorderGridP
   return (
     <div className="space-y-4 pb-12 animate-in fade-in duration-200">
       {/* Reorder Sticky Top Toolbar */}
-      <div className="sticky top-12 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-background/95 p-3 sm:p-4 shadow-lg backdrop-blur-md">
+      <div className="sticky top-12 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-background/95 p-3 sm:p-4 shadow-sm">
         <div className="flex items-center gap-2.5">
           <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <SlidersHorizontal className="size-5" />
@@ -183,18 +183,18 @@ export function AlbumReorderGrid({ albums, onSave, onCancel }: AlbumReorderGridP
 
               {/* Top Header Controls: Rank Badge & Drag Indicator */}
               <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between pointer-events-none">
-                <span className="flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs font-mono font-bold text-white shadow-md backdrop-blur-md border border-white/15">
+                <span className="flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-mono font-bold text-white border border-white/15">
                   #{index + 1}
                 </span>
 
-                <div className="flex size-7 items-center justify-center rounded-full bg-black/60 text-white/90 shadow-md backdrop-blur-md border border-white/15 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                  <GripVertical className="size-4" />
+                <div className="flex size-7 items-center justify-center rounded-full bg-black/75 text-white/90 border border-white/15 group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
+                  <GripVertical className="size-4" aria-hidden="true" />
                 </div>
               </div>
 
               {/* Bottom Content: Album Name & Count */}
-              <div className="absolute inset-x-2.5 bottom-12 pointer-events-none text-left">
-                <div className="text-xs text-white/80 font-normal drop-shadow">
+              <div className="absolute inset-x-2.5 bottom-14 sm:bottom-12 pointer-events-none text-left">
+                <div className="text-xs text-white/85 font-normal drop-shadow">
                   {album.photoTotal} items
                 </div>
                 <div className="truncate text-sm font-semibold text-white drop-shadow">
@@ -203,7 +203,7 @@ export function AlbumReorderGrid({ albums, onSave, onCancel }: AlbumReorderGridP
               </div>
 
               {/* Bottom Move Arrow Controls (for precision & touch screens) */}
-              <div className="absolute inset-x-2 bottom-2 z-10 flex items-center justify-between gap-1.5 bg-black/70 rounded-xl p-1 backdrop-blur-md border border-white/15">
+              <div className="absolute inset-x-2 bottom-2 z-10 flex items-center justify-between gap-1.5 bg-black/80 rounded-xl p-1 border border-white/15">
                 <Button
                   type="button"
                   variant="ghost"
@@ -213,13 +213,13 @@ export function AlbumReorderGrid({ albums, onSave, onCancel }: AlbumReorderGridP
                     e.stopPropagation()
                     moveItem(index, index - 1)
                   }}
-                  className="size-7 rounded-lg text-white hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                  className="size-10 sm:size-8 rounded-lg text-white hover:bg-white/20 disabled:opacity-30 cursor-pointer"
                   aria-label={`Move ${album.name} earlier`}
                 >
-                  <ChevronLeft className="size-4" />
+                  <ChevronLeft className="size-4" aria-hidden="true" />
                 </Button>
 
-                <span className="text-[11px] font-medium text-white/70 select-none">
+                <span className="text-[11px] font-medium text-white/80 select-none">
                   Move
                 </span>
 
@@ -232,10 +232,10 @@ export function AlbumReorderGrid({ albums, onSave, onCancel }: AlbumReorderGridP
                     e.stopPropagation()
                     moveItem(index, index + 1)
                   }}
-                  className="size-7 rounded-lg text-white hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                  className="size-10 sm:size-8 rounded-lg text-white hover:bg-white/20 disabled:opacity-30 cursor-pointer"
                   aria-label={`Move ${album.name} later`}
                 >
-                  <ChevronRight className="size-4" />
+                  <ChevronRight className="size-4" aria-hidden="true" />
                 </Button>
               </div>
             </div>

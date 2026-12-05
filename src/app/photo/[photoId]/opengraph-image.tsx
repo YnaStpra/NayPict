@@ -109,7 +109,7 @@ export default async function Image({ params }: Props) {
             width: 600,
             height: 600,
             borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(59, 130, 246, 0.15) 0%, rgba(0,0,0,0) 70%)",
+            background: "radial-gradient(circle, rgba(217, 119, 6, 0.14) 0%, rgba(0,0,0,0) 70%)",
           }}
         />
         <div
@@ -120,7 +120,7 @@ export default async function Image({ params }: Props) {
             width: 600,
             height: 600,
             borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(168, 85, 247, 0.15) 0%, rgba(0,0,0,0) 70%)",
+            background: "radial-gradient(circle, rgba(245, 158, 11, 0.12) 0%, rgba(0,0,0,0) 70%)",
           }}
         />
 
@@ -167,7 +167,7 @@ export default async function Image({ params }: Props) {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  color: "#71717a",
+                  color: "#d4d4d8",
                 }}
               >
                 Photo Preview
@@ -210,7 +210,7 @@ export default async function Image({ params }: Props) {
                     gap: 6,
                   }}
                 >
-                  📸 {appName} Gallery
+                  {appName} Gallery
                 </div>
 
                 {formattedDate && (
@@ -223,7 +223,7 @@ export default async function Image({ params }: Props) {
                       color: "#a1a1aa",
                     }}
                   >
-                    📅 {formattedDate}
+                    {formattedDate}
                   </div>
                 )}
               </div>
@@ -280,7 +280,7 @@ export default async function Image({ params }: Props) {
                     color: "#a1a1aa",
                   }}
                 >
-                  🔍 {lens}
+                  {lens}
                 </div>
               )}
 
@@ -361,14 +361,14 @@ export default async function Image({ params }: Props) {
                 alignItems: "center",
                 justifyContent: "space-between",
                 fontSize: 14,
-                color: "#71717a",
+                color: "#d4d4d8",
               }}
             >
               <div>
                 {photo.width && photo.height ? `${photo.width} × ${photo.height} px` : ""}
               </div>
               <div style={{ color: "#38bdf8", fontWeight: 500 }}>
-                View in high resolution →
+                View in full resolution
               </div>
             </div>
           </div>

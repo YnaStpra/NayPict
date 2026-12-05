@@ -29,6 +29,7 @@ import { humanizeError } from "@/lib/error-formatter"
 export function PasskeySettingsCard() {
   const [passkeys, setPasskeys] = useState<WebauthnCredentialVo[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [deviceName, setDeviceName] = useState("")
   const [registering, setRegistering] = useState(false)
@@ -45,6 +46,7 @@ export function PasskeySettingsCard() {
 
   function fetchPasskeys() {
     setLoading(true)
+    setLoadError(null)
     listPasskeys()
       .then((res) => {
         if (Array.isArray(res)) {
@@ -53,6 +55,7 @@ export function PasskeySettingsCard() {
       })
       .catch((err) => {
         console.warn("Failed to fetch registered passkeys:", err)
+        setLoadError("Could not load registered passkeys.")
       })
       .finally(() => {
         setLoading(false)
@@ -193,19 +196,28 @@ export function PasskeySettingsCard() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-7 text-muted-foreground hover:text-destructive shrink-0"
+                    className="size-10 sm:size-8 text-muted-foreground hover:text-destructive shrink-0"
                     disabled={deletingId === item.id}
                     onClick={() => handleDeletePasskey(item.id)}
+                    aria-label={`Remove passkey ${item.name}`}
                     title="Remove passkey"
                   >
                     {deletingId === item.id ? (
-                      <LoaderCircle className="size-3.5 animate-spin" />
+                      <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Trash2 className="size-3.5" />
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                     )}
                   </Button>
                 </div>
               ))}
+            </div>
+          )}
+          {loadError && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              <span>{loadError}</span>
+              <Button type="button" variant="outline" size="sm" onClick={fetchPasskeys} className="text-xs">
+                Retry
+              </Button>
             </div>
           )}
         </div>
@@ -215,15 +227,19 @@ export function PasskeySettingsCard() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Fingerprint className="size-4" />
+              <Fingerprint className="size-4" aria-hidden="true" />
               Register New Passkey
             </DialogTitle>
             <DialogDescription>
               Give this passkey a label so you can recognize the device or security key later.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-2">
+          <div className="py-2 space-y-1.5">
+            <label htmlFor="passkey-device-name" className="text-xs font-medium text-muted-foreground">
+              Device Label
+            </label>
             <Input
+              id="passkey-device-name"
               type="text"
               placeholder="e.g. MacBook Pro Touch ID"
               maxLength={48}

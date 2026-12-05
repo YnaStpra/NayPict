@@ -11,7 +11,7 @@ let cachedStorageTimestamp = 0;
 let inFlightStoragePromise: Promise<StorageSelectVo[]> | null = null;
 
 // Invalidate in-memory storage cache on mutation
-export function invalidateStorageCache() {
+function invalidateStorageCache() {
   cachedStorageSelect = null;
   cachedStorageTimestamp = 0;
 }

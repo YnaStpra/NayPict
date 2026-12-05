@@ -89,10 +89,9 @@ export function OnThisDayBanner({ onPhotoClick }: OnThisDayBannerProps) {
     <div className="w-full px-3 sm:px-4 md:px-5 pb-4 box-border min-w-0">
       <section
         aria-label="On This Day in Previous Years"
-        className={`relative mx-auto w-full rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/[0.07] via-primary/[0.04] to-background shadow-xs transition-all duration-300 backdrop-blur-xs min-w-0 overflow-hidden box-border ${
-          isCollapsed ? "p-3 sm:px-4 sm:py-3 cursor-pointer hover:border-amber-500/40 hover:bg-amber-500/[0.09]" : "p-4 sm:p-5"
+        className={`relative mx-auto w-full rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/[0.07] via-primary/[0.04] to-background transition-colors duration-200 min-w-0 overflow-hidden box-border ${
+          isCollapsed ? "p-3 sm:px-4 sm:py-3" : "p-4 sm:p-5"
         }`}
-        onClick={isCollapsed ? toggleCollapse : undefined}
       >
       {/* Header with Title, Date Badge & Visible Minimize/Expand Button */}
       <div className={`flex items-center justify-between gap-3 min-w-0 w-full ${isCollapsed ? "" : "mb-3.5"}`}>
@@ -101,7 +100,7 @@ export function OnThisDayBanner({ onPhotoClick }: OnThisDayBannerProps) {
             <div className="flex items-center gap-2 flex-wrap min-w-0">
               <h2 className="text-base sm:text-lg font-bold tracking-tight text-foreground flex items-center gap-1.5 truncate">
                 <span>{t("title")}</span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25">
                   {todayLabel}
                 </span>
                 {isCollapsed && (
@@ -125,14 +124,12 @@ export function OnThisDayBanner({ onPhotoClick }: OnThisDayBannerProps) {
             type="button"
             variant="outline"
             size="sm"
-            className="h-7.5 px-3 rounded-full text-xs font-semibold gap-1.5 bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 hover:text-amber-500 shadow-2xs cursor-pointer transition-all active:scale-95 shrink-0"
-            onClick={(e) => {
-              e.stopPropagation()
-              toggleCollapse()
-            }}
+            className="min-h-10 sm:min-h-8 h-auto px-3 rounded-full text-xs font-semibold gap-1.5 bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer transition-colors shrink-0"
+            onClick={toggleCollapse}
+            aria-expanded={!isCollapsed}
             aria-label={isCollapsed ? "Expand On This Day" : "Minimize On This Day"}
           >
-            {isCollapsed ? <ChevronDown className="size-3.5 stroke-[2.5]" /> : <ChevronUp className="size-3.5 stroke-[2.5]" />}
+            {isCollapsed ? <ChevronDown className="size-3.5 stroke-[2.5]" aria-hidden="true" /> : <ChevronUp className="size-3.5 stroke-[2.5]" aria-hidden="true" />}
             <span>{isCollapsed ? t("show") : t("hide")}</span>
           </Button>
         </div>
@@ -153,19 +150,12 @@ export function OnThisDayBanner({ onPhotoClick }: OnThisDayBannerProps) {
             const albumName = photo.albums && photo.albums.length > 0 ? photo.albums[0].name : null
 
             return (
-              <div
+              <button
                 key={photo.photoId}
+                type="button"
                 onClick={() => onPhotoClick(photo, index, photos)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    onPhotoClick(photo, index, photos)
-                  }
-                }}
-                role="button"
-                tabIndex={0}
                 aria-label={`View ${photo.name} from ${yearsAgoText}`}
-                className="group relative flex-none w-[240px] sm:w-[260px] md:w-[280px] aspect-[4/3] rounded-xl overflow-hidden bg-muted cursor-pointer border border-border/50 hover:border-amber-500/50 shadow-xs hover:shadow-md transition-all duration-300 snap-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary select-none [contain:paint_layout] transform-gpu"
+                className="group relative flex-none w-[240px] sm:w-[260px] md:w-[280px] aspect-[4/3] rounded-xl overflow-hidden bg-muted text-left cursor-pointer border border-border/50 hover:border-amber-500/50 transition-colors duration-200 snap-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary select-none [contain:paint_layout] transform-gpu"
               >
                 {/* ThumbHash Blur Placeholder */}
                 {thumbHash && (
@@ -233,7 +223,7 @@ export function OnThisDayBanner({ onPhotoClick }: OnThisDayBannerProps) {
                     )}
                   </div>
                 </div>
-              </div>
+              </button>
             )
           })}
         </div>
