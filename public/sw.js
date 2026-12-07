@@ -1,6 +1,6 @@
 // NayPict Progressive Web App (PWA) Service Worker with offline caching and background revalidation.
 
-const CACHE_NAME = 'naypict-static-v7';
+const CACHE_NAME = 'naypict-static-v8';
 const MEDIA_CACHE_NAME = 'naypict-media-v5';
 const API_CACHE_NAME = 'naypict-api-v3';
 
@@ -299,8 +299,8 @@ self.addEventListener('fetch', (event) => {
           return cachedResponse;
         }
 
-        // Cache miss: fetch from network with exponential backoff (1s, 2s, 4s) and store in CacheStorage
-        return fetchWithExponentialRetry(request, 3, [1000, 2000, 4000])
+        // Cache miss: fetch from network with short exponential backoff and store in CacheStorage
+        return fetchWithExponentialRetry(request, 2, [500, 1500])
           .then((networkResponse) => {
             if (isCacheableMedia(networkResponse, request.url)) {
               const responseToCache = networkResponse.clone();
@@ -311,7 +311,7 @@ self.addEventListener('fetch', (event) => {
             return networkResponse;
           })
           .catch(() => {
-            return cachedResponse || new Response('Image unavailable offline', { status: 503 });
+            return cachedResponse || Response.error();
           });
       })
     );
@@ -457,9 +457,11 @@ const OFFLINE_HTML = `<!DOCTYPE html>
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetchWithExponentialRetry(request, 2, [1000, 2000])
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.status === 200 && !networkResponse.redirected) {
             const cc = (networkResponse.headers.get('cache-control') || '').toLowerCase();
-            if (!cc.includes('private') && !cc.includes('no-store')) {
+            const ct = (networkResponse.headers.get('content-type') || '').toLowerCase();
+            const isScriptOrStyle = /\.(?:js|css|json|webmanifest)$/i.test(url.pathname);
+            if (!cc.includes('private') && !cc.includes('no-store') && !(isScriptOrStyle && ct.includes('text/html'))) {
               const responseToCache = networkResponse.clone();
               caches.open(CACHE_NAME).then((cache) => {
                 cache.put(request, responseToCache);
