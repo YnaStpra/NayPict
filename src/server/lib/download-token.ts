@@ -99,8 +99,14 @@ export function verifySignedDownloadToken(
     return false;
   }
 
-  const numericExp = typeof exp === 'string' ? Number.parseInt(exp, 10) : exp;
-  if (!numericExp || Number.isNaN(numericExp)) {
+  const cleanToken = token.trim();
+  const cleanExp = String(exp).trim();
+  if (!/^[a-f0-9]{64}$/i.test(cleanToken) || !/^\d+$/.test(cleanExp)) {
+    return false;
+  }
+
+  const numericExp = Number.parseInt(cleanExp, 10);
+  if (!Number.isSafeInteger(numericExp) || numericExp <= 0) {
     return false;
   }
 
@@ -114,7 +120,7 @@ export function verifySignedDownloadToken(
   const payload = `${key}:${numericExp}`;
   const expectedToken = crypto.createHmac('sha256', signingKey).update(payload).digest('hex');
 
-  const givenBuffer = Buffer.from(token, 'hex');
+  const givenBuffer = Buffer.from(cleanToken, 'hex');
   const expectedBuffer = Buffer.from(expectedToken, 'hex');
 
   if (givenBuffer.length !== expectedBuffer.length) {

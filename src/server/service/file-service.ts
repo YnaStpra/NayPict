@@ -28,6 +28,7 @@ const fileService = {
           fileId: fileTab.fileId,
           photoId: fileTab.photoId,
           type: fileTab.type,
+          fileType: fileTab.fileType,
           key: fileTab.key,
         })
         .from(fileTab)

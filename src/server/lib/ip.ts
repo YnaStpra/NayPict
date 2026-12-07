@@ -3,13 +3,30 @@ import { isIP } from 'node:net';
 
 // This module resolves trusted client IP addresses with Cloudflare network verification.
 
+// Determine whether Cloudflare proxy headers can be trusted in the current deployment runtime.
+export function isCloudflareProxyTrusted(): boolean {
+  if (process.env.TRUST_CLOUDFLARE_HEADERS === 'false') {
+    return false;
+  }
+  if (process.env.TRUST_CLOUDFLARE_HEADERS === 'true' || Boolean(process.env.CF_PAGES)) {
+    return true;
+  }
+  if (process.env.VERCEL === '1') {
+    return true;
+  }
+  // Outside production (local dev / unit tests), trust CF headers only when generic proxy mode is off
+  return process.env.NODE_ENV !== 'production' && process.env.TRUST_PROXY_HEADERS !== 'true';
+}
+
 // Extract the trusted client IP address prioritizing Cloudflare's validated cf-connecting-ip.
 export function getClientIp(c: Context): string {
-  // 1. Cloudflare network-verified connecting IP (requires cf-ray edge signature to prevent client header spoofing)
-  const cfRay = c.req.header('cf-ray')?.trim();
-  const cfConnectingIp = c.req.header('cf-connecting-ip')?.trim();
-  if (cfRay && cfConnectingIp && isValidIp(cfConnectingIp)) {
-    return cfConnectingIp;
+  // 1. Cloudflare network-verified connecting IP (only trusted when Cloudflare edge provenance is enabled)
+  if (isCloudflareProxyTrusted()) {
+    const cfRay = c.req.header('cf-ray')?.trim();
+    const cfConnectingIp = c.req.header('cf-connecting-ip')?.trim();
+    if (cfRay && cfConnectingIp && isValidIp(cfConnectingIp)) {
+      return cfConnectingIp;
+    }
   }
 
   // 2. Vercel network-verified edge header (stripped and set exclusively by Vercel Edge infrastructure)
@@ -111,6 +128,8 @@ export function isPrivateOrReservedIp(ip: string): boolean {
     if (
       clean === '::1' ||
       clean === '::' ||
+      clean === '0:0:0:0:0:0:0:1' ||
+      clean === '0:0:0:0:0:0:0:0' ||
       clean.startsWith('fe8') ||
       clean.startsWith('fe9') ||
       clean.startsWith('fea') ||
@@ -119,8 +138,16 @@ export function isPrivateOrReservedIp(ip: string): boolean {
       clean.startsWith('fd') ||  // fd00::/8 unique-local
       clean.startsWith('ff') ||  // ff00::/8 multicast
       clean.startsWith('2001:db8:') || // documentation
-      clean.startsWith('::ffff:') // IPv4-mapped (internal translation)
+      clean.startsWith('2001:0:') ||   // Teredo
+      clean.startsWith('2002:') ||     // 6to4
+      clean.startsWith('64:ff9b:') ||  // NAT64
+      clean.startsWith('::ffff:')      // IPv4-mapped (internal translation)
     ) {
+      return true;
+    }
+
+    // IPv4-compatible IPv6 (e.g. ::127.0.0.1, ::169.254.169.254)
+    if (clean.startsWith('::') && clean.slice(2).includes('.') && isPrivateOrReservedIp(clean.slice(2))) {
       return true;
     }
   }

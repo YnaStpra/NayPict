@@ -1,4 +1,6 @@
 import zlib from 'node:zlib';
+import sharp from 'sharp';
+import BizError from '@/server/error/biz-error';
 
 /**
  * Strips GPS coordinates and geolocation tags from image buffers (JPEG, WebP, PNG, TIFF)
@@ -66,8 +68,8 @@ function sanitizeTiffGps(buf: Buffer, tiffStart: number): boolean {
  */
 function sanitizeXmpString(xmp: string): string {
   return xmp
-    .replace(/(\b(?:exif:GPS[A-Za-z]+|gps:[A-Za-z]+)\s*=\s*"[^"]*")/g, (m) => ' '.repeat(m.length))
-    .replace(/(<(?:exif:GPS[A-Za-z]+|gps:[A-Za-z]+)[^>]*>[\s\S]*?<\/(?:exif:GPS[A-Za-z]+|gps:[A-Za-z]+)>)/gi, (m) => ' '.repeat(m.length));
+    .replace(/(\b(?:exif:GPS[A-Za-z]+|gps:[A-Za-z]+)\s*=\s*"[^"]*")/g, (m) => ' '.repeat(Buffer.byteLength(m, 'utf8')))
+    .replace(/(<(?:exif:GPS[A-Za-z]+|gps:[A-Za-z]+)[^>]*>[\s\S]*?<\/(?:exif:GPS[A-Za-z]+|gps:[A-Za-z]+)>)/gi, (m) => ' '.repeat(Buffer.byteLength(m, 'utf8')));
 }
 
 /**
@@ -238,4 +240,49 @@ export function stripGpsFromImageBuffer(buffer: Buffer, mimeType?: string): Buff
   }
 
   return buffer;
+}
+
+/**
+ * Checks whether the buffer uses a container supported by lossless in-place binary GPS stripping.
+ */
+export function isSupportedGpsSanitizationBuffer(buffer: Buffer): boolean {
+  if (!buffer || buffer.length === 0) return false;
+  if (buffer[0] === 0xFF && buffer[1] === 0xD8) return true;
+  if (buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return true;
+  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) return true;
+  if (buffer.length >= 8 && ((buffer[0] === 0x49 && buffer[1] === 0x49) || (buffer[0] === 0x4D && buffer[1] === 0x4D))) return true;
+  return false;
+}
+
+/**
+ * Strips GPS coordinates from non-admin original downloads across all supported image formats.
+ * Re-encodes AVIF/HEIC/HEIF containers cleanly without metadata and fails closed if decoding fails.
+ */
+export async function stripGpsFromOriginalDownload(
+  buffer: Buffer,
+  mimeType?: string
+): Promise<{ buffer: Buffer; contentType: string }> {
+  if (!buffer || buffer.length === 0) {
+    return { buffer, contentType: mimeType || 'application/octet-stream' };
+  }
+
+  if (isSupportedGpsSanitizationBuffer(buffer)) {
+    return {
+      buffer: stripGpsFromImageBuffer(buffer, mimeType),
+      contentType: mimeType || 'image/jpeg',
+    };
+  }
+
+  try {
+    const cleanBuffer = await sharp(buffer, { limitInputPixels: 100_000_000 })
+      .rotate()
+      .webp({ quality: 92 })
+      .toBuffer();
+    return {
+      buffer: cleanBuffer,
+      contentType: 'image/webp',
+    };
+  } catch {
+    throw new BizError('photo.gpsProtected', 403);
+  }
 }

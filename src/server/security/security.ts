@@ -4,7 +4,7 @@ import { TOKEN_COOKIE_NAME } from '@/server/const/global';
 import { AUTH_CACHE_KEY } from '@/server/const/cache';
 import BizError from '@/server/error/biz-error';
 import { getLoginInfo } from '@/lib/cookie';
-import { getUserId, setUserId } from '@/server/security/context';
+import { getUserId, setSessionUuid, setUserId } from '@/server/security/context';
 import { cache } from '@/server/infra/cache';
 import { type AuthInfo } from '@/server/entity/vo/auth';
 import { UserStatusEnum, UserTypeEnum } from '@/server/enums/user-enum';
@@ -33,6 +33,7 @@ const SYSTEM_PATHS = [
   '/photo/delete',
   '/photo/clear',
   '/photo/download',
+  '/photo/download-url',
   '/photo/duplicates',
   '/photo/add',
   '/photo/addVideo',
@@ -201,7 +202,7 @@ async function checkIsAdmin(c: Context): Promise<boolean> {
 // Verify login information and session uuid, Write context after passing; Direct release via public path.
 async function security(c: Context, next: Next) {
 
-  const path = c.req.path.replace(/^\/api/, '');
+  const path = c.req.path.replace(/^\/api(?=\/|$)/, '').replace(/\/{2,}/g, '/') || '/';
 
   const { authInfo, uuid, userDisabled, hasToken } = await resolveValidatedAuth(c.req.header('cookie') ?? null);
 
@@ -228,6 +229,7 @@ async function security(c: Context, next: Next) {
   }
 
   setUserId(authInfo.userId);
+  setSessionUuid(uuid);
 
   // Refresh active session timestamp in background
   const clientIp = getClientIp(c);

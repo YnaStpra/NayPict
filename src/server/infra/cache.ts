@@ -19,7 +19,7 @@ class UpstashRedisClient {
     this.token = token
   }
 
-  async command<T = unknown>(cmd: (string | number)[]): Promise<T | null> {
+  async commandDetailed<T = unknown>(cmd: (string | number)[]): Promise<{ ok: boolean; result: T | null }> {
     try {
       const res = await fetch(`${this.url}`, {
         method: 'POST',
@@ -32,18 +32,23 @@ class UpstashRedisClient {
       })
 
       if (!res.ok) {
-        return null
+        return { ok: false, result: null }
       }
 
       const json = (await res.json()) as { result?: T; error?: string }
       if (json.error) {
-        return null
+        return { ok: false, result: null }
       }
 
-      return json.result ?? null
+      return { ok: true, result: json.result ?? null }
     } catch {
-      return null
+      return { ok: false, result: null }
     }
+  }
+
+  async command<T = unknown>(cmd: (string | number)[]): Promise<T | null> {
+    const res = await this.commandDetailed<T>(cmd)
+    return res.ok ? res.result : null
   }
 
   async pipeline(cmds: (string | number)[][]): Promise<any[] | null> {
@@ -93,6 +98,27 @@ const dbCache = {
     })
   },
 
+  // Atomic insert-if-absent for replay and single-use locks.
+  async setNx(key: string, data: unknown, options?: CacheSetOptions): Promise<boolean> {
+    const now = Math.floor(Date.now() / 1000)
+    const value = JSON.stringify(data)
+    const expireTime = options?.ttl ? now + options.ttl : null
+
+    await orm.delete(cacheTab).where(and(
+      eq(cacheTab.key, key),
+      isNotNull(cacheTab.expireTime),
+      lte(cacheTab.expireTime, now),
+    ))
+
+    const inserted = await orm
+      .insert(cacheTab)
+      .values({ key, value, expireTime })
+      .onConflictDoNothing({ target: cacheTab.key })
+      .returning({ key: cacheTab.key })
+
+    return inserted.length > 0
+  },
+
   // read cache, delete and return null when expired.
   async get<T>(key: string): Promise<T | null> {
     const [row] = await orm
@@ -137,23 +163,45 @@ const cache = {
       const cmd: (string | number)[] = options?.ttl
         ? ['SET', key, payload, 'EX', options.ttl]
         : ['SET', key, payload]
-      const res = await redisClient.command(cmd)
-      if (res !== null) return
+      const res = await redisClient.commandDetailed(cmd)
+      if (res.ok && res.result !== null) return
+      // Prevent stale Redis state if write failed and falls through to PostgreSQL
+      await redisClient.command(['DEL', key]).catch(() => null)
     }
 
     return dbCache.set(key, data, options)
   },
 
+  // Atomically set key only if absent (returns true if acquired, false if already present or store errored).
+  async setNx(key: string, data: unknown, options?: CacheSetOptions): Promise<boolean> {
+    if (redisClient) {
+      const payload = JSON.stringify(data)
+      const cmd: (string | number)[] = options?.ttl
+        ? ['SET', key, payload, 'EX', options.ttl, 'NX']
+        : ['SET', key, payload, 'NX']
+      const res = await redisClient.commandDetailed<string>(cmd)
+      if (res.ok) {
+        return res.result === 'OK'
+      }
+    }
+
+    return dbCache.setNx(key, data, options)
+  },
+
   // Read cache with auto-deserialization.
   async get<T>(key: string): Promise<T | null> {
     if (redisClient) {
-      const res = await redisClient.command<string>(['GET', key])
-      if (res !== null) {
+      const res = await redisClient.commandDetailed<string>(['GET', key])
+      if (res.ok && res.result !== null) {
         try {
-          return JSON.parse(res) as T
+          return JSON.parse(res.result) as T
         } catch {
-          return res as unknown as T
+          return res.result as unknown as T
         }
+      }
+      if (res.ok && res.result === null) {
+        // Check DB cache only if Redis key is absent (covers fallback writes during prior Redis blips)
+        return dbCache.get<T>(key)
       }
     }
 

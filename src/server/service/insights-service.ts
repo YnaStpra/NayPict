@@ -73,19 +73,31 @@ const insightsService = {
         return { recorded: false, reason: 'photo_not_found' };
       }
 
-      // Reject interaction records on ALBUM_ONLY photos that belong to an archived album
-      if (photo.visibility === PhotoVisibilityEnum.ALBUM_ONLY) {
-        const archivedIds = await getArchivedAlbumIds();
-        if (archivedIds.length > 0) {
-          const [archivedAlbumRel] = await orm
-            .select({ id: albumPhotoTab.id })
-            .from(albumPhotoTab)
-            .where(and(eq(albumPhotoTab.photoId, photoId), inArray(albumPhotoTab.albumId, archivedIds)))
-            .limit(1);
+      // Reject interaction records on photos belonging to any archived album across all visibilities
+      const archivedIds = await getArchivedAlbumIds();
+      if (archivedIds.length > 0) {
+        const [archivedAlbumRel] = await orm
+          .select({ id: albumPhotoTab.id })
+          .from(albumPhotoTab)
+          .where(and(eq(albumPhotoTab.photoId, photoId), inArray(albumPhotoTab.albumId, archivedIds)))
+          .limit(1);
 
-          if (archivedAlbumRel) {
-            return { recorded: false, reason: 'photo_not_found' };
-          }
+        if (archivedAlbumRel) {
+          return { recorded: false, reason: 'photo_not_found' };
+        }
+      }
+
+      // Require ALBUM_ONLY photos to belong to at least one active non-archived album
+      if (photo.visibility === PhotoVisibilityEnum.ALBUM_ONLY) {
+        const [activeAlbumRel] = await orm
+          .select({ id: albumPhotoTab.id })
+          .from(albumPhotoTab)
+          .innerJoin(albumTab, eq(albumTab.albumId, albumPhotoTab.albumId))
+          .where(and(eq(albumPhotoTab.photoId, photoId), eq(albumTab.isArchived, 0)))
+          .limit(1);
+
+        if (!activeAlbumRel) {
+          return { recorded: false, reason: 'photo_not_found' };
         }
       }
 

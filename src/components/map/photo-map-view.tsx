@@ -1056,7 +1056,7 @@ export default function PhotoMapView() {
             } bg-neutral-900">
               ${
                 imgUrl
-                  ? `<img src="${imgUrl}" alt="" onerror="if(this.src&&!this.src.includes('/media/')){this.src=this.src.replace(/^https?:\\/\\/[^\\/]+/, '/media')}" style="position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; min-width: 100% !important; min-height: 100% !important; max-width: none !important; max-height: none !important; object-fit: cover !important; object-position: center center !important; display: block !important;" loading="lazy" decoding="async" />`
+                  ? `<img src="${imgUrl}" alt="" data-map-fallback="1" style="position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; min-width: 100% !important; min-height: 100% !important; max-width: none !important; max-height: none !important; object-fit: cover !important; object-position: center center !important; display: block !important;" loading="lazy" decoding="async" />`
                   : `<div class="w-full h-full bg-emerald-600 flex items-center justify-center text-white text-xs font-bold">📷</div>`
               }
               ${
@@ -1109,7 +1109,7 @@ export default function PhotoMapView() {
           <div class="relative w-full h-24 rounded-lg overflow-hidden bg-neutral-900 mb-1.5 border border-white/10 shadow-inner">
             ${
               imgUrl
-                ? `<img src="${imgUrl}" alt="${safePhotoTitle}" onerror="if(this.src&&!this.src.includes('/media/')){this.src=this.src.replace(/^https?:\\/\\/[^\\/]+/, '/media')}" style="width: 100%; height: 100%; object-fit: cover; display: block;" loading="lazy" />`
+                ? `<img src="${imgUrl}" alt="${safePhotoTitle}" data-map-fallback="1" style="width: 100%; height: 100%; object-fit: cover; display: block;" loading="lazy" />`
                 : `<div class="w-full h-full flex items-center justify-center text-xs">📷</div>`
             }
             ${
@@ -1137,6 +1137,24 @@ export default function PhotoMapView() {
           opacity: 1,
         }
       )
+
+      const attachMediaFallback = (rootEl: HTMLElement | null | undefined) => {
+        const img = rootEl?.querySelector('img[data-map-fallback]') as HTMLImageElement | null
+        if (!img || img.dataset.fallbackBound === '1') return
+        img.dataset.fallbackBound = '1'
+        img.addEventListener('error', () => {
+          if (img.src && !img.src.includes('/media/')) {
+            img.src = img.src.replace(/^https?:\/\/[^/]+/, '/media')
+          }
+        })
+      }
+
+      marker.on("add", () => {
+        attachMediaFallback(marker.getElement())
+      })
+      marker.on("tooltipopen", (ev: any) => {
+        attachMediaFallback(ev?.tooltip?.getElement?.())
+      })
 
       // Marker click:
       // If multi-location cluster at lower zoom -> cinematic fly-to zoom in and separate pins!

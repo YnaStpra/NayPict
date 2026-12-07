@@ -722,7 +722,7 @@ const photoService = {
         fileStorage,
         domain,
         exifMap.get(photo.photoId) ?? null,
-        userId,
+        isAdmin ? userId : undefined,
         albumMap.get(photo.photoId) ?? [],
         Boolean(photo.isPinned === 1),
         true // isGridList: lightweight EXIF payload
@@ -886,7 +886,8 @@ const photoService = {
 
   // Statistics by day of photos that have shooting time (publicly for guests or user-specific for logged-in admin).
   async takenDateList(params: PhotoTakenDateListBo, userId?: string): Promise<PhotoTakenDateVo[]> {
-    const cacheKey = !userId ? JSON.stringify(params) : null;
+    const isAdmin = await resolveIsAdminUser(userId);
+    const cacheKey = !isAdmin ? JSON.stringify(params) : null;
     if (cacheKey) {
       const entry = takenDateCache.get(cacheKey);
       if (entry && Date.now() < entry.expires) {
@@ -919,8 +920,10 @@ const photoService = {
     const archivedIds = await getArchivedAlbumIds();
     const isCurrentAlbumArchived = params.albumId ? archivedIds.includes(params.albumId) : false;
 
-    // Security: Unauthenticated guests cannot query shooting dates for archived albums
     if (isCurrentAlbumArchived && !userId) {
+      return [];
+    }
+    if (isCurrentAlbumArchived && !isAdmin) {
       return [];
     }
 
@@ -1004,8 +1007,10 @@ const photoService = {
     const targetMonthDay = `${monthStr}-${dayStr}`;
     const currentYearStr = String(currentYear);
 
+    const isAdmin = await resolveIsAdminUser(userId);
+
     // Fast-path in-memory cache check for public visitors (5-minute TTL)
-    const cacheKey = !userId ? `${targetMonthDay}_${currentYear}` : null;
+    const cacheKey = !isAdmin ? `${targetMonthDay}_${currentYear}` : null;
     if (cacheKey) {
       const entry = onThisDayCache.get(cacheKey);
       if (entry && Date.now() < entry.expires) {
@@ -1091,7 +1096,7 @@ const photoService = {
           fileStorage,
           domain,
           exifMap.get(photo.photoId) ?? null,
-          userId,
+          isAdmin ? userId : undefined,
           albumMap.get(photo.photoId) ?? [],
           false,
           true // isGridList: lightweight EXIF payload
@@ -1881,7 +1886,7 @@ const photoService = {
     }
     if (cleanVideoThumbKey) {
       const thumbHead = await storage.head(cleanVideoThumbKey, videoStorage.storageId);
-      if (!thumbHead) {
+      if (!thumbHead?.exists) {
         throw new BizError('photo.notFound', 404);
       }
       const actualThumbType = (thumbHead.contentType || '').split(';')[0]?.trim().toLowerCase();
@@ -2063,14 +2068,14 @@ const photoService = {
         throw new BizError('photo.invalidFileType', 400);
       }
       if (previewKey) {
-        const previewHead = await storage.head(previewKey, photoStorage.storageId).catch(() => ({ exists: true }));
-        if (!previewHead.exists) {
+        const previewHead = await storage.head(previewKey, photoStorage.storageId);
+        if (!previewHead.exists || (previewHead.size && previewHead.size > 50 * 1024 * 1024)) {
           throw new BizError('photo.uploadFailed', 400);
         }
       }
       if (thumbnailKey) {
-        const thumbHead = await storage.head(thumbnailKey, photoStorage.storageId).catch(() => ({ exists: true }));
-        if (!thumbHead.exists) {
+        const thumbHead = await storage.head(thumbnailKey, photoStorage.storageId);
+        if (!thumbHead.exists || (thumbHead.size && thumbHead.size > 20 * 1024 * 1024)) {
           throw new BizError('photo.uploadFailed', 400);
         }
       }
@@ -2415,12 +2420,15 @@ const photoService = {
 
     const fileMap = await fileService.listByPhotoIds(photoIds);
 
+    const defaultStorage = (fileStorageList.list as any[])[0];
     for (const fileStorage of fileStorageList.list as any[]) {
       const keys = photos
-        .filter((photo: any) => photo.storageId === fileStorage.storageId)
+        .filter((photo: any) => photo.storageId === fileStorage.storageId || (!photo.storageId && fileStorage === defaultStorage))
         .flatMap((photo: any) => (fileMap.get(photo.photoId) ?? []).map((item: any) => item.key));
 
-      await storage.delete(keys, fileStorage.storageId);
+      if (keys.length > 0) {
+        await storage.delete(keys, fileStorage.storageId);
+      }
     }
 
     for (let i = 0; i < photoIds.length; i += CHUNK_SIZE) {
@@ -2513,13 +2521,14 @@ const photoService = {
       const fileMap = await fileService.listByPhotoIds(photoIds);
 
       if (fileStorageList) {
+        const defaultStorage = (fileStorageList.list as any[])[0];
         for (const fileStorage of fileStorageList.list as any[]) {
-
           const keys = photos
-            .filter((photo: any) => photo.storageId === fileStorage.storageId)
+            .filter((photo: any) => photo.storageId === fileStorage.storageId || (!photo.storageId && fileStorage === defaultStorage))
             .flatMap((photo: any) => (fileMap.get(photo.photoId) ?? []).map((item: any) => item.key));
-          await storage.delete(keys, fileStorage.storageId);
-
+          if (keys.length > 0) {
+            await storage.delete(keys, fileStorage.storageId);
+          }
         }
       }
 
@@ -2558,16 +2567,9 @@ const photoService = {
       return null;
     }
 
-    // Hide recycled or archived photos from unauthenticated visitors (IDOR / Visibility guard)
-    if (photo.status === PhotoStatusEnum.DELETE && !currentUserId) {
-      return null;
-    }
+    const isAdmin = await resolveIsAdminUser(currentUserId);
 
-    if (photo.visibility === PhotoVisibilityEnum.ARCHIVED && !currentUserId) {
-      return null;
-    }
-
-    // Cross-tenant IDOR guard: Non-admin users cannot access deleted or archived photos belonging to other users
+    // Cross-tenant IDOR guard: Non-admin users cannot access other users' deleted or archived photos
     if (currentUserId && (photo.status === PhotoStatusEnum.DELETE || photo.visibility === PhotoVisibilityEnum.ARCHIVED)) {
       if (photo.userId !== currentUserId) {
         const [currentUser] = await readOrm
@@ -2581,8 +2583,13 @@ const photoService = {
       }
     }
 
-    // Hide photos belonging to any archived album or standalone ALBUM_ONLY photos from unauthenticated visitors
-    if (!currentUserId) {
+    // Hide recycled or archived photos from unauthenticated visitors and non-admin accounts (IDOR / Visibility guard)
+    if (!isAdmin && (photo.status === PhotoStatusEnum.DELETE || photo.visibility === PhotoVisibilityEnum.ARCHIVED)) {
+      return null;
+    }
+
+    // Hide photos belonging to any archived album or standalone ALBUM_ONLY photos from unauthenticated visitors and non-admin accounts
+    if (!isAdmin) {
       const archivedIds = await getArchivedAlbumIds();
       if (archivedIds.length > 0) {
         const [archivedAlbumRel] = await readOrm
@@ -2615,12 +2622,12 @@ const photoService = {
       exifService.getByPhotoId(photoId),
       fileService.listByPhotoId(photoId),
       albumService.listAlbumMapByPhotoIds([photoId]),
-      ...(!currentUserId ? [settingService.get()] : []),
+      ...(!isAdmin ? [settingService.get()] : []),
     ]);
     const fileStorage = fileStorageList.find((item: any) => item.storageId === photo.storageId);
     const domain = formatHttpUrl(fileStorage?.domain);
 
-    return this.toPhotoVo(photo, files, fileStorage, domain, exifRow, currentUserId, albumMap.get(photoId) ?? []);
+    return this.toPhotoVo(photo, files, fileStorage, domain, exifRow, isAdmin ? currentUserId : undefined, albumMap.get(photoId) ?? []);
   },
 
   // Retrieve original photo buffer from storage for watermarking or server-side processing.
@@ -3311,7 +3318,7 @@ const photoService = {
         fileStorage,
         domain,
         exifRow as any,
-        userId,
+        isAdmin ? userId : undefined,
         albumMap.get(photo.photoId) ?? [],
         false,
         true // isGridList: lightweight EXIF payload
@@ -3321,11 +3328,12 @@ const photoService = {
 
   // Query all photos that do NOT have GPS coordinates for Admin geotagging.
   async getUntaggedPhotos(userId?: string): Promise<PhotoVo[]> {
+    const isAdmin = await resolveIsAdminUser(userId);
     const baseWhere = and(
       eq(photoTab.status, PhotoStatusEnum.NORMAL),
       or(isNull(exifTab.latitude), isNull(exifTab.longitude)),
       sql`COALESCE(${exifTab.latitude}, 0) != 999`,
-      userId
+      isAdmin
         ? undefined
         : or(
           inArray(photoTab.visibility, [PhotoVisibilityEnum.BOTH, PhotoVisibilityEnum.GALLERY_ONLY]),
@@ -3374,7 +3382,7 @@ const photoService = {
         fileStorage,
         domain,
         exifRow as any,
-        userId,
+        isAdmin ? userId : undefined,
         albumMap.get(photo.photoId) ?? [],
         false,
         true // isGridList: lightweight EXIF payload
@@ -3417,16 +3425,12 @@ const photoService = {
   // Fetch landing page infinite gallery images: guarantees up to LANDING_PRIORITY_MAX_COUNT (50) admin-selected priority photos mixed randomly with other public images.
   async getLandingPhotos(size = 70): Promise<PageVo<PhotoVo>> {
     const targetSize = Math.max(10, Math.min(100, Math.floor(size || 70)));
-    const [priorityIds, eligibleIds, totalRow] = await Promise.all([
+    const [priorityIds, eligibleIds] = await Promise.all([
       settingService.getLandingPriorityPhotoIds(),
       this.randomIdList({ excludeVideos: true }),
-      readOrm
-        .select({ total: count() })
-        .from(photoTab)
-        .where(eq(photoTab.status, PhotoStatusEnum.NORMAL)),
     ]);
 
-    const accurateTotal = Number(totalRow?.[0]?.total ?? eligibleIds.length);
+    const accurateTotal = eligibleIds.length;
 
     if (eligibleIds.length === 0) {
       return { list: [], total: 0 };

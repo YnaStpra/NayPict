@@ -51,10 +51,16 @@ export function scanPhotoBufferForPolyglot(buffer: Buffer, fileName: string = 'u
 export function sanitizeFileName(name: string): string {
   if (!name) return 'photo.jpg';
 
-  // Strip path traversal characters, control characters, and null bytes
-  return name
+  // Strip path traversal characters, control characters, consecutive dots, and null bytes
+  const cleaned = name
     .replace(/[\0\r\n\t]/g, '')
     .replace(/^.*[\\\/]/, '')
     .replace(/[^a-zA-Z0-9._\- ()]/g, '_')
+    .replace(/\.{2,}/g, '.')
     .slice(0, 255);
+
+  if (!cleaned || cleaned === '.' || cleaned === '..') {
+    return 'photo.jpg';
+  }
+  return cleaned;
 }

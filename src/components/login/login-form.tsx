@@ -118,26 +118,25 @@ export function LoginForm({
                 <Field>
                   <div className="flex flex-col gap-2">
                     <label htmlFor="login-totp-code" className="text-xs font-medium text-muted-foreground">
-                      Google Authenticator Verification Code (6 Digits)
+                      Authenticator Code (6 digits) or Backup Code
                     </label>
                     <Input
                       id="login-totp-code"
                       type="text"
-                      inputMode="numeric"
+                      inputMode="text"
                       autoComplete="one-time-code"
-                      pattern="[0-9]*"
-                      maxLength={6}
-                      placeholder="000000"
+                      maxLength={12}
+                      placeholder="000000 or xxxx-xxxx"
                       value={totpCode}
-                      onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
-                      className="text-center tracking-[0.5em] text-lg font-mono"
+                      onChange={(e) => setTotpCode(e.target.value.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 12))}
+                      className="text-center tracking-[0.25em] text-lg font-mono"
                       autoFocus
                       required
                     />
                   </div>
                 </Field>
                 <Field className="mt-2 flex flex-col gap-2">
-                  <Button type="submit" className="min-h-11 sm:min-h-9 h-auto" disabled={loading || totpCode.length !== 6}>
+                  <Button type="submit" className="min-h-11 sm:min-h-9 h-auto" disabled={loading || totpCode.trim().length < 6}>
                     {loading && <LoaderCircle className="animate-spin mr-2" aria-hidden="true" />}
                     Verify & Sign In
                   </Button>

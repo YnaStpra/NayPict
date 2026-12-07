@@ -16,18 +16,6 @@ import type { HonoEnv } from '@/server/hono/type';
 export function registerCronApi(app: Hono<HonoEnv>) {
   // Execute scheduled maintenance (expired Recycle Bin photos and expired cache cleanup).
   app.get('/cron/cleanup', async (c) => {
-    const authHeader = c.req.header('authorization');
-    const cronSecret = process.env.CRON_SECRET;
-
-    if (cronSecret) {
-      const expectedAuth = `Bearer ${cronSecret}`;
-      if (!authHeader || !timingSafeEqual(authHeader, expectedAuth)) {
-        return c.json(result.fail('Unauthorized', 401), 401);
-      }
-    } else if (process.env.NODE_ENV === 'production') {
-      return c.json(result.fail('CRON_SECRET not configured on server.', 401), 401);
-    }
-
     const clientIp = getClientIp(c);
     const rateLimit = await cronRateLimiter.consume(clientIp);
     if (!rateLimit.allowed) {
@@ -37,6 +25,18 @@ export function registerCronApi(app: Hono<HonoEnv>) {
       });
       c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
       return c.json(result.fail('Rate limit exceeded. Please wait a moment before retrying maintenance.', 429), 429);
+    }
+
+    const authHeader = c.req.header('authorization');
+    const cronSecret = process.env.CRON_SECRET?.trim();
+
+    if (cronSecret) {
+      const expectedAuth = `Bearer ${cronSecret}`;
+      if (!authHeader || !timingSafeEqual(authHeader, expectedAuth)) {
+        return c.json(result.fail('Unauthorized', 401), 401);
+      }
+    } else if (process.env.NODE_ENV === 'production') {
+      return c.json(result.fail('CRON_SECRET not configured on server.', 401), 401);
     }
 
     try {

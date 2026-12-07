@@ -511,7 +511,7 @@ const albumService = {
             sql`NOT EXISTS (
               SELECT 1 FROM ${albumPhotoTab} ap_archived
               WHERE ap_archived.photo_id = ${photoTab.photoId}
-              AND ${inArray(albumPhotoTab.albumId, archivedIds)}
+              AND ap_archived.album_id IN (${sql.join(archivedIds.map((id) => sql`${id}`), sql`, `)})
             )`
           );
         }

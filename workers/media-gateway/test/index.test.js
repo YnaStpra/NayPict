@@ -227,20 +227,34 @@ test("GET handles single and double-encoded spaces in video filenames", async ()
   const bucket = createBucket()
   const context = createContext()
 
-  const req1 = new Request("https://media.example.com/originals/admin/reels%201.mp4", {
+  const req1 = new Request("https://media.example.com/videos/admin/reels%201.mp4", {
     headers: { Origin: APP_URL },
   })
   const res1 = await worker.fetch(req1, { APP_URL, MEDIA_BUCKET: bucket }, context)
   assert.equal(res1.status, 200)
 
-  const req2 = new Request("https://media.example.com/originals/admin/reels%25202.mp4", {
+  const req2 = new Request("https://media.example.com/videos/admin/reels%25202.mp4", {
     headers: { Origin: APP_URL },
   })
   const res2 = await worker.fetch(req2, { APP_URL, MEDIA_BUCKET: bucket }, context)
   assert.equal(res2.status, 200)
 
   assert.deepEqual(bucket.requestedKeys, [
-    "originals/admin/reels 1.mp4",
-    "originals/admin/reels 2.mp4",
+    "videos/admin/reels 1.mp4",
+    "videos/admin/reels 2.mp4",
   ])
+})
+
+test("GET enforces signed token with valid exp when MEDIA_GATEWAY_SECRET is configured", async () => {
+  const bucket = createBucket()
+  const context = createContext()
+  const secret = "gateway-secret-for-test-only-32chars"
+
+  const missingTokenRes = await worker.fetch(
+    new Request("https://media.example.com/previews/aa/photo.jpg", { headers: { Origin: APP_URL } }),
+    { APP_URL, MEDIA_BUCKET: bucket, MEDIA_GATEWAY_SECRET: secret },
+    context
+  )
+  assert.equal(missingTokenRes.status, 401)
+  assert.deepEqual(bucket.requestedKeys, [])
 })

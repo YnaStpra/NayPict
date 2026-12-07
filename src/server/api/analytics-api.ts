@@ -18,7 +18,7 @@ import {
   normalizeRegionName,
   sanitizeGeoRecord,
 } from '@/server/lib/geo-normalizer';
-import { getClientIp, isPublicIp } from '@/server/lib/ip';
+import { getClientIp, isCloudflareProxyTrusted, isPublicIp } from '@/server/lib/ip';
 import { logSecurityAudit } from '@/server/lib/audit';
 import { getUserId } from '@/server/security/context';
 import { sudoService } from '@/server/service/sudo-service';
@@ -44,15 +44,16 @@ function isBotOrCrawler(c: Context): boolean {
   return false;
 }
 
-// Extract visitor IP and geographical metadata from Cloudflare and Vercel edge headers.
+// Extract visitor IP and geographical metadata from Cloudflare (when trusted) and Vercel edge headers.
 function extractVisitorMeta(c: Context) {
   const ip = getClientIp(c);
+  const trustCf = isCloudflareProxyTrusted();
 
-  const country = (c.req.header('cf-ipcountry') || c.req.header('x-vercel-ip-country') || 'Unknown').trim().toUpperCase();
-  const rawCity = c.req.header('cf-ipcity') || c.req.header('x-vercel-ip-city') || 'Unknown';
-  const rawRegion = c.req.header('cf-region') || c.req.header('x-vercel-ip-country-region') || 'Unknown';
-  const rawRegionCode = (c.req.header('cf-region-code') || c.req.header('x-vercel-ip-country-region') || '').trim().toUpperCase();
-  const timezone = c.req.header('cf-timezone') || c.req.header('x-vercel-ip-timezone') || '';
+  const country = ((trustCf ? c.req.header('cf-ipcountry') : undefined) || c.req.header('x-vercel-ip-country') || 'Unknown').trim().toUpperCase();
+  const rawCity = (trustCf ? c.req.header('cf-ipcity') : undefined) || c.req.header('x-vercel-ip-city') || 'Unknown';
+  const rawRegion = (trustCf ? c.req.header('cf-region') : undefined) || c.req.header('x-vercel-ip-country-region') || 'Unknown';
+  const rawRegionCode = ((trustCf ? c.req.header('cf-region-code') : undefined) || c.req.header('x-vercel-ip-country-region') || '').trim().toUpperCase();
+  const timezone = (trustCf ? c.req.header('cf-timezone') : undefined) || c.req.header('x-vercel-ip-timezone') || '';
 
   // Clean and URL-decode city and region
   let city = 'Unknown';
@@ -255,7 +256,7 @@ export function registerAnalyticsApi(app: Hono<HonoEnv>) {
     }
 
     const body = await c.req.json<InitVisitorSessionBo>().catch(() => ({} as InitVisitorSessionBo));
-    const visitorId = resolveSignedVisitorId(c, body.visitorId);
+    const visitorId = resolveSignedVisitorId(c);
     const rawMeta = extractVisitorMeta(c);
 
     // Accurately resolve city & region (e.g. Denpasar, Bali for XL Axiata)

@@ -8,12 +8,22 @@ import crypto from 'node:crypto';
 export const VISITOR_COOKIE_NAME = 'naypict_vid';
 export const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
-function getSigningSecret(): string {
-  const secret = process.env.JWT_SECRET?.trim();
-  if (process.env.NODE_ENV === 'production' && !secret) {
-    throw new Error('FATAL: JWT_SECRET must be configured in production for visitor cookie signing.');
+const VISITOR_HKDF_SALT = Buffer.from('naypict:visitor-cookie-salt:v1', 'utf8');
+const VISITOR_HKDF_INFO = Buffer.from('naypict:visitor-cookie-hmac:v1', 'utf8');
+let devEphemeralSecret: string | null = null;
+
+function getSigningSecret(): Buffer {
+  let master = process.env.JWT_SECRET?.trim();
+  if (!master) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: JWT_SECRET must be configured in production for visitor cookie signing.');
+    }
+    if (!devEphemeralSecret) {
+      devEphemeralSecret = crypto.randomBytes(32).toString('hex');
+    }
+    master = devEphemeralSecret;
   }
-  return secret || 'naypict_visitor_cookie_fallback_secret_32b!';
+  return Buffer.from(crypto.hkdfSync('sha256', Buffer.from(master, 'utf8'), VISITOR_HKDF_SALT, VISITOR_HKDF_INFO, 32));
 }
 
 // Generate an HMAC-SHA256 signature for a visitor ID
@@ -39,7 +49,7 @@ export function verifySignedVisitorId(signedValue: string | undefined | null): s
     return null;
   }
 
-  let secret: string;
+  let secret: Buffer;
   try {
     secret = getSigningSecret();
   } catch {
@@ -62,8 +72,8 @@ export function verifySignedVisitorId(signedValue: string | undefined | null): s
   }
 }
 
-// Resolve or create an authenticated visitor ID with active rolling renewal
-export function resolveSignedVisitorId(c: Context, explicitId?: string): string {
+// Resolve or create an authenticated visitor ID with active rolling renewal (never trusts explicit client IDs).
+export function resolveSignedVisitorId(c: Context, _ignoredClientId?: string): string {
   const cookieVal = getCookie(c, VISITOR_COOKIE_NAME);
   let resolvedVid = verifySignedVisitorId(cookieVal);
 

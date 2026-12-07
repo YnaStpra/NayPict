@@ -12,15 +12,16 @@ import type { HonoEnv } from '../hono/type';
 
 // This module registers endpoints for photo micro-reactions and public likes.
 
-import { resolveSignedVisitorId } from '@/server/lib/visitor-cookie';
+import { resolveSignedVisitorId, verifySignedVisitorId, VISITOR_COOKIE_NAME } from '@/server/lib/visitor-cookie';
 
 export function registerReactionApi(app: Hono<HonoEnv>) {
-  // Query photo reactions and visitor state (Public).
+  // Query photo reactions and visitor state without emitting Set-Cookie on edge-cacheable read responses.
   app.post('/photo/reactions', async (c: Context) => {
     c.header('Cache-Control', 'public, max-age=5, s-maxage=15, stale-while-revalidate=60');
     c.header('CDN-Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
+    c.header('Vary', 'Cookie');
     const body = await c.req.json<PhotoReactionsQueryBo>().catch(() => ({ photoId: '' } as PhotoReactionsQueryBo));
-    const visitorId = resolveSignedVisitorId(c, body.visitorId);
+    const visitorId = verifySignedVisitorId(getCookie(c, VISITOR_COOKIE_NAME)) || '';
     const data = await reactionService.getPhotoReactions(body.photoId, visitorId);
     return c.json(result.ok(data));
   });
@@ -34,7 +35,7 @@ export function registerReactionApi(app: Hono<HonoEnv>) {
     }
 
     const body = await c.req.json<PhotoReactionAddBo>().catch(() => ({ photoId: '', visitorId: '', reactionType: 'love' as const }));
-    const visitorId = resolveSignedVisitorId(c, body.visitorId);
+    const visitorId = resolveSignedVisitorId(c);
 
     // If request is from authenticated Admin, do NOT record reactions or mutate public insight stats
     const isAdmin = await checkIsAdmin(c);

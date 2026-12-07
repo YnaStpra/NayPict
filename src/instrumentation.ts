@@ -8,8 +8,8 @@ export async function register() {
   // 1. Enforce strict JWT_SECRET validation on startup (fail fast in production)
   const jwtSecret = process.env.JWT_SECRET?.trim();
   if (process.env.NODE_ENV === 'production' && !process.env.NEXT_PHASE?.includes('build')) {
-    if (!jwtSecret || jwtSecret.length < 16) {
-      const errorMsg = 'FATAL: [SECURITY] JWT_SECRET environment variable is missing or too short (minimum 16 characters). Application startup aborted for security.';
+    if (!jwtSecret || jwtSecret.length < 32) {
+      const errorMsg = 'FATAL: [SECURITY] JWT_SECRET environment variable is missing or too short (minimum 32 characters). Application startup aborted for security.';
       console.error(`\n==================================================================\n${errorMsg}\n==================================================================\n`);
       throw new Error(errorMsg);
     }

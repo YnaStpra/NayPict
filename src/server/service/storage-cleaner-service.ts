@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, isNull, or } from 'drizzle-orm';
 import { orm } from '@/server/infra/db';
 import { fileTab } from '@/server/entity/file';
 import { photoTab } from '@/server/entity/photo';
@@ -48,7 +48,7 @@ class StorageCleanerService {
       .leftJoin(photoTab, eq(fileTab.photoId, photoTab.photoId));
 
     const dbFiles = targetStorageId
-      ? await dbFilesQuery.where(eq(photoTab.storageId, targetStorageId))
+      ? await dbFilesQuery.where(or(eq(photoTab.storageId, targetStorageId), isNull(photoTab.storageId)))
       : await dbFilesQuery;
 
     // 2. Fetch all active user avatars to protect profile images from being marked as orphans
@@ -242,8 +242,9 @@ class StorageCleanerService {
     // Critical Safeguard: Only allow deleting objects with NayPict managed prefixes that do not exist in DB,
     // and strictly reject path traversal sequences ('..') and null bytes ('\0').
     const safeKeysToDelete = keysToInspect.filter((k) =>
+      typeof k === 'string' &&
       !existingDbKeySet.has(k) &&
-      !k.includes('..') &&
+      !/(^|[\\/])\.\.($|[\\/])/.test(k) &&
       !k.includes('\0') &&
       NAYPICT_MANAGED_PREFIXES.some((prefix) => k.startsWith(prefix))
     );
@@ -288,7 +289,18 @@ class StorageCleanerService {
 
     let abortedCount = 0;
     for (const u of params.uploads) {
-      if (!u.key || !u.uploadId) continue;
+      if (
+        !u ||
+        typeof u.key !== 'string' ||
+        typeof u.uploadId !== 'string' ||
+        !u.key ||
+        !u.uploadId ||
+        u.key.includes('\0') ||
+        /(^|[\\/])\.\.($|[\\/])/.test(u.key) ||
+        !NAYPICT_MANAGED_PREFIXES.some((prefix) => u.key.startsWith(prefix))
+      ) {
+        continue;
+      }
       try {
         await storage.abortMultipartUpload(u.key, u.uploadId, params.storageId);
         abortedCount++;

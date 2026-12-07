@@ -24,7 +24,7 @@ import { UserStatusEnum, UserTypeEnum } from '@/server/enums/user-enum';
 import { getCachedMediaFile, invalidateMediaFileCache, setCachedMediaFile } from '@/server/lib/media-cache';
 import { settingService } from '@/server/service/setting-service';
 import { SettingHideGpsEnum } from '@/server/enums/setting-enum';
-import { stripGpsFromImageBuffer } from '@/server/lib/exif-privacy';
+import { isSupportedGpsSanitizationBuffer, stripGpsFromImageBuffer, stripGpsFromOriginalDownload } from '@/server/lib/exif-privacy';
 import { verifySignedDownloadToken } from '@/server/lib/download-token';
 import type { HonoEnv } from './type';
 
@@ -56,8 +56,8 @@ media.onError((err, c) => {
   if (err instanceof BizError) {
     return c.text(t(err.message), 500);
   }
-  console.error(err);
-  return c.text(err.message, 500);
+  console.error('[MEDIA] Request failed:', err instanceof Error ? err.message : String(err));
+  return c.text('Internal server error', 500);
 });
 
 interface CachedMediaFileRow {
@@ -144,6 +144,7 @@ media.get('*', async (c: Context, next: Next) => {
   }
 
   let hasActiveAlbum = true;
+  let inArchivedAlbum = false;
 
   // If photo is in trash / recycled, only allow active administrator to view
   if (photoFile.status === PhotoStatusEnum.DELETE && !isAdmin) {
@@ -153,6 +154,21 @@ media.get('*', async (c: Context, next: Next) => {
   // If photo is archived, only allow active administrator to view
   if (photoFile.visibility === PhotoVisibilityEnum.ARCHIVED && !isAdmin) {
     return next();
+  }
+
+  // Check whether this photo belongs to any archived album across ALL visibilities (BOTH / GALLERY_ONLY / ALBUM_ONLY)
+  const [archivedAlbumRel] = await readOrm
+    .select({ id: albumPhotoTab.id })
+    .from(albumPhotoTab)
+    .innerJoin(albumTab, eq(albumTab.albumId, albumPhotoTab.albumId))
+    .where(and(eq(albumPhotoTab.photoId, photoFile.photoId), eq(albumTab.isArchived, 1)))
+    .limit(1);
+
+  if (archivedAlbumRel) {
+    inArchivedAlbum = true;
+    if (!isAdmin) {
+      return next();
+    }
   }
 
   // If photo is ALBUM_ONLY, query live active album membership (do not mutate cached metadata)
@@ -212,6 +228,7 @@ media.get('*', async (c: Context, next: Next) => {
   const isRestrictedMedia =
     photoFile.status === PhotoStatusEnum.DELETE ||
     photoFile.visibility === PhotoVisibilityEnum.ARCHIVED ||
+    inArchivedAlbum ||
     (photoFile.visibility === PhotoVisibilityEnum.ALBUM_ONLY && !hasActiveAlbum);
 
   const isOriginal = photoFile.type === FileTypeEnum.ORIGINAL;
@@ -254,7 +271,13 @@ media.get('*', async (c: Context, next: Next) => {
     return c.body(null, 304, notModifiedHeaders);
   }
 
-  const rangeHeader = c.req.header('range');
+  let shouldStripGps = false;
+  if (photoFile.type === FileTypeEnum.ORIGINAL && !isVideo && !isAdmin) {
+    const setting = await settingService.get();
+    shouldStripGps = setting.hidePublicGps === SettingHideGpsEnum.ENABLE || settingService.isPublicGpsHidden();
+  }
+
+  const rangeHeader = shouldStripGps ? undefined : c.req.header('range');
   const obj = await storage.get(photoFile.key, photoFile.storageId, rangeHeader);
   const disposition = photoFile.type === FileTypeEnum.ORIGINAL ? buildContentDisposition(photoFile.name) : null;
   const isPartial = Boolean(rangeHeader && obj.statusCode === 206 && obj.contentRange);
@@ -298,10 +321,7 @@ media.get('*', async (c: Context, next: Next) => {
   }
 
   // Privacy Geolocation Sanitization: If public GPS hiding is active, sanitize binary GPS coordinates for non-admin downloads
-  if (photoFile.type === FileTypeEnum.ORIGINAL && !isVideo && !isAdmin) {
-    const setting = await settingService.get();
-    const isGpsHidden = setting.hidePublicGps === SettingHideGpsEnum.ENABLE || settingService.isPublicGpsHidden();
-    if (isGpsHidden && obj.body) {
+  if (shouldStripGps && obj.body) {
       let rawBytes: Buffer;
       if (typeof (obj.body as any).transformToByteArray === 'function') {
         const arr = await (obj.body as any).transformToByteArray();
@@ -315,10 +335,15 @@ media.get('*', async (c: Context, next: Next) => {
         rawBytes = Buffer.from(arr);
       }
 
-      const sanitized = stripGpsFromImageBuffer(rawBytes, photoFile.fileType || 'image/jpeg');
-      headers['Content-Length'] = String(sanitized.length);
-      return c.body(new Uint8Array(sanitized), 200, headers);
-    }
+      if (isSupportedGpsSanitizationBuffer(rawBytes)) {
+        const sanitized = stripGpsFromImageBuffer(rawBytes, photoFile.fileType || 'image/jpeg');
+        headers['Content-Length'] = String(sanitized.length);
+        return c.body(new Uint8Array(sanitized), 200, headers);
+      }
+      const sanitizedResult = await stripGpsFromOriginalDownload(rawBytes, photoFile.fileType || 'image/jpeg');
+      headers['Content-Type'] = sanitizedResult.contentType;
+      headers['Content-Length'] = String(sanitizedResult.buffer.length);
+      return c.body(new Uint8Array(sanitizedResult.buffer), 200, headers);
   }
 
   let responseBody: any = obj.body;

@@ -254,13 +254,17 @@ self.addEventListener('fetch', (event) => {
 
   // 1. Photo Media, Thumbnails & Derivative Images (CDN edge & local proxy):
   // Cache-First for immutable thumbnails & previews: instant cached display without network lag
-  const isMediaRequest =
-    url.pathname.startsWith('/media/') ||
-    (request.destination === 'image' && (url.origin === self.location.origin || url.hostname.includes('workers.dev') || url.hostname.includes('r2.dev'))) ||
-    url.hostname.includes('workers.dev') ||
-    url.hostname.includes('r2.dev') ||
+  const isWorkerOrigin = url.hostname.endsWith('.workers.dev') || url.hostname.endsWith('.r2.dev');
+  const isMediaPath =
+    url.pathname.startsWith('/thumbnails/') ||
+    url.pathname.startsWith('/previews/') ||
     url.pathname.includes('/thumbnails/') ||
     url.pathname.includes('/previews/');
+  const isMediaRequest =
+    url.pathname.startsWith('/media/') ||
+    (request.destination === 'image' && (url.origin === self.location.origin || isWorkerOrigin)) ||
+    isWorkerOrigin ||
+    (url.origin === self.location.origin && isMediaPath);
 
   if (isMediaRequest) {
     const isDerivative =
@@ -268,7 +272,7 @@ self.addEventListener('fetch', (event) => {
       url.pathname.includes('/previews/') ||
       url.pathname.includes('thumbnails%2F') ||
       url.pathname.includes('previews%2F') ||
-      url.hostname.includes('workers.dev');
+      url.hostname.endsWith('.workers.dev');
 
     event.respondWith(
       getMediaCache().then(async (cache) => {
@@ -320,8 +324,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(API_CACHE_NAME).then(async (cache) => {
         let cachedResponse = await cache.match(request);
-        // Fallback matching for initial public catalog requests to provide fast cached first screen
-        if (!cachedResponse && url.pathname === '/api/photo/list' && !url.searchParams.has('cursorPhotoId') && !url.searchParams.has('offset')) {
+        // Fallback matching strictly for unfiltered initial catalog requests
+        const isBarePhotoList = url.pathname === '/api/photo/list' && !url.search;
+        if (!cachedResponse && isBarePhotoList) {
           cachedResponse = await cache.match('/api/photo/list');
         }
 
@@ -333,7 +338,7 @@ self.addEventListener('fetch', (event) => {
               if (!isPrivateOrNoStore) {
                 const responseToCache = networkResponse.clone();
                 cache.put(request, responseToCache);
-                if (url.pathname === '/api/photo/list' && !url.searchParams.has('cursorPhotoId') && !url.searchParams.has('offset')) {
+                if (isBarePhotoList) {
                   cache.put('/api/photo/list', responseToCache.clone());
                 }
               }
@@ -533,7 +538,10 @@ self.addEventListener('sync', (event) => {
               try {
                 const res = await fetchWithExponentialRetry(url, 2, [1000, 2000]);
                 if (res && res.status === 200) {
-                  await apiCache.put(url, res);
+                  const cc = (res.headers.get('cache-control') || '').toLowerCase();
+                  if (!cc.includes('no-store') && !cc.includes('private')) {
+                    await apiCache.put(url, res);
+                  }
                 }
               } catch {
                 // Ignore transient background sync failure

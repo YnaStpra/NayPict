@@ -36,7 +36,7 @@ import { buildContentDisposition } from '@/server/lib/file';
 import { sudoService } from '@/server/service/sudo-service';
 import { storageService } from '@/server/service/storage-service';
 import { buildSignedDownloadUrl, isAllowedStorageRedirectUrl, verifySignedDownloadToken } from '@/server/lib/download-token';
-import { stripGpsFromImageBuffer } from '@/server/lib/exif-privacy';
+import { isSupportedGpsSanitizationBuffer, stripGpsFromImageBuffer, stripGpsFromOriginalDownload } from '@/server/lib/exif-privacy';
 import { userService } from '@/server/service/user-service';
 import { UserTypeEnum } from '@/server/enums/user-enum';
 import { readOrm } from '@/server/infra/db';
@@ -464,11 +464,18 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
     const photoData = await photoService.getOriginalPhotoBuffer(photoId);
     if (photoData) {
       let finalBuffer = photoData.buffer;
+      let finalContentType = photoData.contentType || 'application/octet-stream';
       const setting = await settingService.get();
       const isGpsHidden = setting.hidePublicGps === SettingHideGpsEnum.ENABLE || settingService.isPublicGpsHidden();
 
       if (!isAdmin && isGpsHidden) {
-        finalBuffer = stripGpsFromImageBuffer(photoData.buffer, photoData.contentType);
+        if (isSupportedGpsSanitizationBuffer(photoData.buffer)) {
+          finalBuffer = stripGpsFromImageBuffer(photoData.buffer, finalContentType);
+        } else {
+          const sanitizedResult = await stripGpsFromOriginalDownload(photoData.buffer, finalContentType);
+          finalBuffer = sanitizedResult.buffer;
+          finalContentType = sanitizedResult.contentType;
+        }
       }
 
       logSecurityAudit({
@@ -483,7 +490,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
         },
       });
 
-      const safeContentType = (photoData.contentType || 'application/octet-stream').replace(/[^a-zA-Z0-9_\-\.\+/]/g, '');
+      const safeContentType = finalContentType.replace(/[^a-zA-Z0-9_\-\.\+/]/g, '');
       c.header('Content-Type', safeContentType || 'application/octet-stream');
       c.header('Content-Disposition', buildContentDisposition(photoData.fileName || photo.name, 'attachment'));
       c.header('Content-Length', String(finalBuffer.length));

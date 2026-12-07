@@ -46,6 +46,18 @@ async function hasActivePublicAlbum(photoId: string): Promise<boolean> {
   return Boolean(activeAlbumRel);
 }
 
+// Verify whether a photo belongs to any archived album across all visibility states.
+async function hasArchivedAlbum(photoId: string): Promise<boolean> {
+  const [archivedAlbumRel] = await readOrm
+    .select({ id: albumPhotoTab.id })
+    .from(albumPhotoTab)
+    .innerJoin(albumTab, eq(albumTab.albumId, albumPhotoTab.albumId))
+    .where(and(eq(albumPhotoTab.photoId, photoId), eq(albumTab.isArchived, 1)))
+    .limit(1);
+
+  return Boolean(archivedAlbumRel);
+}
+
 const commentService = {
 
   // Query all comments for a specific photo, ordered by newest first.
@@ -67,6 +79,10 @@ const commentService = {
         .limit(1);
 
       if (!photo || photo.visibility === PhotoVisibilityEnum.ARCHIVED) {
+        return [];
+      }
+
+      if (await hasArchivedAlbum(cleanPhotoId)) {
         return [];
       }
 
@@ -250,6 +266,10 @@ const commentService = {
       .limit(1);
 
     if (!photo || photo.visibility === PhotoVisibilityEnum.ARCHIVED) {
+      throw new BizError('photo.notFound');
+    }
+
+    if (await hasArchivedAlbum(photoId)) {
       throw new BizError('photo.notFound');
     }
 

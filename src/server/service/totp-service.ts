@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import crypto from 'node:crypto';
 import { settingTab } from '@/server/entity/setting';
 import { userTab } from '@/server/entity/user';
@@ -24,8 +24,14 @@ const BACKUP_CODE_HKDF_SALT = Buffer.from('naypict:totp-backup-salt:v2', 'utf8')
 const BACKUP_CODE_HKDF_INFO = Buffer.from('naypict:totp-backup-hmac:v2', 'utf8');
 
 function getBackupCodeHmacKey(): Buffer {
-  const master = process.env.TOTP_ENCRYPTION_KEY?.trim() || process.env.JWT_SECRET?.trim() || 'dev-totp-backup-fallback';
-  return Buffer.from(crypto.hkdfSync('sha256', Buffer.from(master, 'utf8'), BACKUP_CODE_HKDF_SALT, BACKUP_CODE_HKDF_INFO, 32));
+  const master = process.env.TOTP_ENCRYPTION_KEY?.trim() || process.env.JWT_SECRET?.trim();
+  if (!master) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: [SECURITY] TOTP_ENCRYPTION_KEY or JWT_SECRET must be configured in production.');
+    }
+  }
+  const effectiveMaster = master || 'dev-totp-backup-fallback';
+  return Buffer.from(crypto.hkdfSync('sha256', Buffer.from(effectiveMaster, 'utf8'), BACKUP_CODE_HKDF_SALT, BACKUP_CODE_HKDF_INFO, 32));
 }
 
 function hashBackupCodeKeyed(cleanCode: string): string {
@@ -70,7 +76,7 @@ const totpService = {
     };
   },
 
-  // Get user's TOTP configuration data, decrypting secret from AES-256-GCM storage.
+  // Get user's TOTP configuration data, decrypting secret from AES-256-GCM storage (fail closed if enabled TOTP cannot decrypt).
   async getTotpData(userId: string): Promise<TotpUserData | null> {
     const key = this.getSettingKey(userId);
     const [row] = await orm.select().from(settingTab).where(eq(settingTab.key, key)).limit(1);
@@ -79,15 +85,24 @@ const totpService = {
       return null;
     }
 
+    let data: TotpUserData;
     try {
-      const data = JSON.parse(row.value) as TotpUserData;
-      if (data.secret) {
-        data.secret = await decryptData(data.secret, getEncryptionKey(), { failClosed: true, scope: 'totp' });
-      }
-      return data;
+      data = JSON.parse(row.value) as TotpUserData;
     } catch {
-      return null;
+      throw new BizError('totp.decryptionFailed', 500);
     }
+
+    if (data.secret) {
+      try {
+        data.secret = await decryptData(data.secret, getEncryptionKey(), { failClosed: true, scope: 'totp' });
+      } catch {
+        if (data.enabled) {
+          throw new BizError('totp.decryptionFailed', 500);
+        }
+        return null;
+      }
+    }
+    return data;
   },
 
   // Initialize or setup Google Authenticator TOTP QR code for user with encrypted secret storage and emergency backup codes.
@@ -292,74 +307,82 @@ const totpService = {
       throw new BizError('totp.invalidCode');
     }
 
-    // Mark this code as used for 90s to prevent replay
-    await cache.set(replayKey, true, { ttl: 90 });
+    // Atomically mark this code as used for 90s to prevent concurrent replay
+    const acquired = await cache.setNx(replayKey, true, { ttl: 90 });
+    if (!acquired) {
+      throw new BizError('totp.codeAlreadyUsed');
+    }
 
     return true;
   },
 
   // Verify and consume a single-use emergency backup code (race-condition protected).
   async verifyAndConsumeBackupCode(userId: string, code: string): Promise<boolean> {
-    const data = await this.getTotpData(userId);
-    if (!data || !data.enabled || !data.backupCodes || data.backupCodes.length === 0) {
-      return false;
-    }
-
     const cleanCode = code.trim().toLowerCase();
     const keyedHashHex = hashBackupCodeKeyed(cleanCode);
     const keyedHashBuf = Buffer.from(keyedHashHex, 'hex');
     const legacyHashBuf = crypto.createHash('sha256').update(cleanCode).digest();
+    const key = this.getSettingKey(userId);
 
-    // Constant-time search supporting both v2 keyed HMAC-SHA256 digests and legacy plain SHA-256 digests
-    let matchedIndex = -1;
-    for (let i = 0; i < data.backupCodes.length; i++) {
-      const storedHashHex = data.backupCodes[i];
-      if (typeof storedHashHex === 'string' && storedHashHex.length === 64) {
-        const storedHashBuf = Buffer.from(storedHashHex, 'hex');
-        if (
-          (storedHashBuf.length === keyedHashBuf.length && crypto.timingSafeEqual(storedHashBuf, keyedHashBuf)) ||
-          (storedHashBuf.length === legacyHashBuf.length && crypto.timingSafeEqual(storedHashBuf, legacyHashBuf))
-        ) {
-          matchedIndex = i;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const [rawRow] = await orm.select().from(settingTab).where(eq(settingTab.key, key)).limit(1);
+      if (!rawRow?.value) {
+        return false;
+      }
+
+      const data = await this.getTotpData(userId);
+      if (!data || !data.enabled || !data.backupCodes || data.backupCodes.length === 0) {
+        return false;
+      }
+
+      // Constant-time search supporting both v2 keyed HMAC-SHA256 digests and legacy plain SHA-256 digests
+      let matchedIndex = -1;
+      for (let i = 0; i < data.backupCodes.length; i++) {
+        const storedHashHex = data.backupCodes[i];
+        if (typeof storedHashHex === 'string' && storedHashHex.length === 64) {
+          const storedHashBuf = Buffer.from(storedHashHex, 'hex');
+          if (
+            (storedHashBuf.length === keyedHashBuf.length && crypto.timingSafeEqual(storedHashBuf, keyedHashBuf)) ||
+            (storedHashBuf.length === legacyHashBuf.length && crypto.timingSafeEqual(storedHashBuf, legacyHashBuf))
+          ) {
+            matchedIndex = i;
+          }
         }
+      }
+
+      if (matchedIndex === -1) {
+        return false;
+      }
+
+      // Atomically lock this recovery code to block concurrent double-consumption
+      const consumeGuardKey = `totp_backup_consumed_${userId}_${keyedHashHex}`;
+      const acquired = await cache.setNx(consumeGuardKey, true, { ttl: 300 });
+      if (!acquired) {
+        return false;
+      }
+
+      const remainingCodes = [...data.backupCodes];
+      remainingCodes.splice(matchedIndex, 1);
+
+      const encryptedSecret = await encryptData(data.secret, getEncryptionKey(), { scope: 'totp' });
+      const updatedData: TotpUserData = {
+        ...data,
+        secret: encryptedSecret,
+        backupCodes: remainingCodes,
+      };
+
+      const updated = await orm
+        .update(settingTab)
+        .set({ value: JSON.stringify(updatedData) })
+        .where(and(eq(settingTab.key, key), eq(settingTab.value, rawRow.value)))
+        .returning({ key: settingTab.key });
+
+      if (updated.length > 0) {
+        return true;
       }
     }
 
-    if (matchedIndex === -1) {
-      return false;
-    }
-
-    // Prevent concurrent double-consumption race conditions for the same recovery code
-    const consumeGuardKey = `totp_backup_consumed_${userId}_${keyedHashHex}`;
-    if (await cache.get(consumeGuardKey)) {
-      return false;
-    }
-    await cache.set(consumeGuardKey, true, { ttl: 300 });
-
-    // Single-use: remove matched code from user's remaining list
-    const remainingCodes = [...data.backupCodes];
-    remainingCodes.splice(matchedIndex, 1);
-
-    const key = this.getSettingKey(userId);
-    const encryptedSecret = await encryptData(data.secret, getEncryptionKey(), { scope: 'totp' });
-    const updatedData: TotpUserData = {
-      ...data,
-      secret: encryptedSecret,
-      backupCodes: remainingCodes,
-    };
-
-    await orm
-      .insert(settingTab)
-      .values({
-        key,
-        value: JSON.stringify(updatedData),
-      })
-      .onConflictDoUpdate({
-        target: settingTab.key,
-        set: { value: JSON.stringify(updatedData) },
-      });
-
-    return true;
+    return false;
   }
 };
 
