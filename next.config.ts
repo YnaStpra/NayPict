@@ -99,7 +99,7 @@ const nextConfig: NextConfig = {
           "worker-src 'self'",
           "child-src 'self' https://challenges.cloudflare.com",
           "manifest-src 'self'",
-          `connect-src 'self' https://challenges.cloudflare.com https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://*.r2.cloudflarestorage.com https://*.amazonaws.com ${mediaGatewayHostname ? `https://${mediaGatewayHostname}` : ''} ${process.env.NODE_ENV !== 'production' ? 'ws: wss:' : ''}`.trim().replace(/\s+/g, ' '),
+          `connect-src 'self' https://challenges.cloudflare.com https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://*.r2.cloudflarestorage.com https://*.amazonaws.com https://*.workers.dev https://*.r2.dev ${mediaGatewayHostname ? `https://${mediaGatewayHostname}` : ''} ${process.env.NODE_ENV !== 'production' ? 'ws: wss:' : ''}`.trim().replace(/\s+/g, ' '),
           "frame-ancestors 'none'",
           "object-src 'none'",
           "base-uri 'self'",

@@ -199,4 +199,25 @@ describe('Security Hardening & Defense-in-Depth Regression Suite', () => {
     await assert.rejects(() => stripGpsFromOriginalDownload(junkHeic, 'image/heic'), /gpsProtected/);
     assert.ok(Buffer.isBuffer(stripGpsFromImageBuffer(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'image/jpeg')));
   });
+
+  it('allows public PWA service worker & scripts through proxy while keeping admin paths protected and media gateway CSP open', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { NextRequest } = await import('next/server');
+    const { proxy } = await import('@/proxy');
+
+    for (const publicAsset of ['/sw.js', '/manifest.webmanifest', '/scripts/theme-init.js', '/scripts/speculation-rules.json', '/worklets/skeleton-shimmer.js']) {
+      const res = await proxy(new NextRequest(`https://www.naypict.my.id${publicAsset}`));
+      assert.equal(res.status, 200, `${publicAsset} must pass through proxy without redirecting to /login`);
+      assert.equal(res.headers.get('location'), null);
+    }
+
+    const adminAssetRes = await proxy(new NextRequest('https://www.naypict.my.id/admin/test.js'));
+    assert.equal(adminAssetRes.status, 307);
+    assert.ok(adminAssetRes.headers.get('location')?.endsWith('/login'));
+
+    const nextConfigSrc = fs.readFileSync(path.join(process.cwd(), 'next.config.ts'), 'utf8');
+    assert.ok(nextConfigSrc.includes('https://*.workers.dev'));
+    assert.ok(nextConfigSrc.includes('https://*.r2.dev'));
+  });
 });

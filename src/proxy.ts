@@ -26,6 +26,10 @@ function isPublicPath(pathname: string) {
     || pathname.startsWith('/_next')
     || pathname === '/favicon.ico'
     || pathname === '/robots.txt'
+    || pathname === '/manifest.webmanifest'
+    || pathname === '/sw.js'
+    || pathname.startsWith('/scripts/')
+    || pathname.startsWith('/worklets/')
     || PUBLIC_FILE_REG.test(pathname);
 }
 
@@ -93,6 +97,9 @@ export async function proxy(req: NextRequest) {
     pathname === '/favicon.ico' ||
     pathname === '/robots.txt' ||
     pathname === '/manifest.webmanifest' ||
+    pathname === '/sw.js' ||
+    pathname.startsWith('/scripts/') ||
+    pathname.startsWith('/worklets/') ||
     PUBLIC_FILE_REG.test(pathname)
   ) {
     return NextResponse.next();
@@ -172,5 +179,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!api|media|_next/static|_next/image|favicon.ico|robots.txt|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico)$).*)'],
+  matcher: ['/((?!api|media|_next/static|_next/image|favicon.ico|robots.txt|manifest\\.webmanifest|sw\\.js|scripts/|worklets/|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico)$).*)'],
 };

@@ -656,6 +656,12 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
         img.style.transform = "translateZ(0)"
         img.style.transition = "transform 0.2s ease, box-shadow 0.2s ease"
 
+        img.onload = () => {
+          delete img.dataset.mediaFailed
+          img.style.visibility = "visible"
+          divEl.removeAttribute("title")
+        }
+
         img.onerror = () => {
           if (img.dataset.fallbackTried !== "1" && img.src && !img.src.includes('/media/')) {
             img.dataset.fallbackTried = "1"
@@ -663,6 +669,7 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
             img.src = fallbackSrc
             return
           }
+          img.dataset.mediaFailed = "1"
           img.style.visibility = "hidden"
           divEl.title = "Media unavailable"
         }
@@ -934,10 +941,26 @@ export function InfiniteGallery(props: InfiniteGalleryProps) {
     if (!isPausedRef.current) {
       startLoop()
     }
+    const handleOnlineRecovery = () => {
+      layerPools.forEach((pool) => {
+        pool.imgEls.forEach((img) => {
+          if (img.dataset.mediaFailed === "1" && img.src) {
+            const currentUrl = img.getAttribute("src") || ""
+            delete img.dataset.mediaFailed
+            img.dataset.fallbackTried = "0"
+            img.style.visibility = "visible"
+            img.src = currentUrl
+          }
+        })
+      })
+    }
+
+    window.addEventListener("online", handleOnlineRecovery)
     document.addEventListener("visibilitychange", handleVisibility)
 
     return () => {
       stopLoop()
+      window.removeEventListener("online", handleOnlineRecovery)
       document.removeEventListener("visibilitychange", handleVisibility)
       window.removeEventListener("resize", handleOrientationOrResize)
       window.removeEventListener("orientationchange", handleOrientationOrResize)
