@@ -4,10 +4,16 @@ import { orm } from '@/server/infra/db';
 import { cache } from '@/server/infra/cache';
 import { verifyPasswordDetailed } from '@/server/lib/crypto';
 import BizError from '@/server/error/biz-error';
+import { getSessionUuid } from '@/server/security/context';
 import { totpService } from './totp-service';
 
 const SUDO_CACHE_PREFIX = 'sudo_session_';
 export const SUDO_TTL_SECONDS = 900; // 15 minutes validity window
+
+function resolveSudoCacheKey(userId: string): string {
+  const sessionUuid = getSessionUuid();
+  return sessionUuid ? `${SUDO_CACHE_PREFIX}${userId}_${sessionUuid}` : `${SUDO_CACHE_PREFIX}${userId}`;
+}
 
 export interface SudoSessionData {
   elevated: boolean;
@@ -48,8 +54,8 @@ export const sudoService = {
       return false;
     }
 
-    // Two-factor authentication verification if 2FA is active on the account
-    const totpStatus = await totpService.getTotpStatus(userId).catch(() => ({ enabled: false, configured: false }));
+    // Two-factor authentication verification if 2FA is active on the account (fail closed on TOTP decryption errors)
+    const totpStatus = await totpService.getTotpStatus(userId);
     if (totpStatus.enabled) {
       const cleanCode = code?.trim();
       if (!cleanCode) {
@@ -89,7 +95,7 @@ export const sudoService = {
       elevatedAt: now,
       expiresAt: now + SUDO_TTL_SECONDS * 1000,
     };
-    await cache.set(SUDO_CACHE_PREFIX + userId, data, { ttl: SUDO_TTL_SECONDS });
+    await cache.set(resolveSudoCacheKey(userId), data, { ttl: SUDO_TTL_SECONDS });
   },
 
   /**
@@ -104,7 +110,8 @@ export const sudoService = {
       return { active: true, remainingSeconds: 86400 };
     }
 
-    const data = await cache.get<SudoSessionData>(SUDO_CACHE_PREFIX + userId);
+    const sudoKey = resolveSudoCacheKey(userId);
+    const data = await cache.get<SudoSessionData>(sudoKey);
     if (!data || !data.elevated) {
       return { active: false, remainingSeconds: 0 };
     }
@@ -112,7 +119,7 @@ export const sudoService = {
     const now = Date.now();
     const remainingMs = data.expiresAt - now;
     if (remainingMs <= 0) {
-      await cache.delete(SUDO_CACHE_PREFIX + userId);
+      await cache.delete(sudoKey);
       return { active: false, remainingSeconds: 0 };
     }
 
@@ -147,7 +154,7 @@ export const sudoService = {
    */
   async clearSudo(userId: string): Promise<void> {
     if (userId) {
-      await cache.delete(SUDO_CACHE_PREFIX + userId);
+      await cache.delete(resolveSudoCacheKey(userId));
     }
   },
 };

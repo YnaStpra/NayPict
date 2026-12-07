@@ -29,6 +29,8 @@ const SENSITIVE_MUTATION_PATHS = [
   '/storage/cleaner/fix-broken',
   '/photo/clear',
   '/photo/delete',
+  '/photo/download',
+  '/photo/download-url',
   '/photo/recycle',
   '/photo/restore',
   '/photo/batchEdit',
@@ -119,9 +121,11 @@ function getCanonicalAllowedHosts(): Set<string> {
   if (process.env.ALLOWED_DOMAINS) {
     process.env.ALLOWED_DOMAINS.split(',').forEach((d) => add(d));
   }
-  set.add('localhost');
-  set.add('127.0.0.1');
-  set.add('::1');
+  if (process.env.NODE_ENV !== 'production') {
+    set.add('localhost');
+    set.add('127.0.0.1');
+    set.add('::1');
+  }
   return set;
 }
 
@@ -137,10 +141,13 @@ function isOriginAllowed(originOrReferer: string, expectedHost: string, forwarde
   // 1. Exact match with authoritative Host header
   if (targetHost && sourceHost === targetHost) return true;
 
-  // 2. Allow local loopback addresses (localhost / 127.0.0.1)
-  const isLocalSource = sourceHost === 'localhost' || sourceHost === '127.0.0.1' || sourceHost === '::1';
   const isLocalTarget = targetHost === 'localhost' || targetHost === '127.0.0.1' || targetHost === '::1';
-  if (isLocalSource && isLocalTarget) return true;
+
+  // 2. Allow local loopback cross-port origins only outside production
+  if (process.env.NODE_ENV !== 'production') {
+    const isLocalSource = sourceHost === 'localhost' || sourceHost === '127.0.0.1' || sourceHost === '::1';
+    if (isLocalSource && isLocalTarget) return true;
+  }
 
   // 3. Match against canonical allowed hostnames
   const canonicalHosts = getCanonicalAllowedHosts();
@@ -169,7 +176,7 @@ export async function csrfProtection(c: Context, next: Next) {
     return next();
   }
 
-  const path = c.req.path.replace(/^\/api/, '');
+  const path = c.req.path.replace(/^\/api(?=\/|$)/, '').replace(/\/{2,}/g, '/') || '/';
 
   // Exempt browser telemetry / CSP reporting endpoints from CSRF
   if (path === '/csp-report') {

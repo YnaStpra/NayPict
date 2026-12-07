@@ -31,7 +31,7 @@ async function validateStorageUrl(rawUrl?: string | null): Promise<void> {
       throw new BizError('storage.invalidUrlProtocol');
     }
 
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     // Block cloud metadata service, loopback, and internal addresses explicitly
     if (
       host === '169.254.169.254' ||
@@ -424,4 +424,4 @@ const storageService = {
   }
 }
 
-export { storageService, getStorageMasterKey, decryptStorageCredentials };
+export { storageService, getStorageMasterKey, decryptStorageCredentials, validateStorageUrl };

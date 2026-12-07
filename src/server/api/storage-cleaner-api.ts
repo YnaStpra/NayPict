@@ -39,7 +39,7 @@ export function registerStorageCleanerApi(app: Hono<HonoEnv>) {
       userId,
       clientIp: getClientIp(c),
       targetId: body.storageId,
-      details: { count: res.deleted, keysSample: body.keys.slice(0, 5) },
+      details: { count: res.deleted, keysSample: Array.isArray(body.keys) ? body.keys.slice(0, 5) : [] },
     });
 
     return c.json(result.ok(res));

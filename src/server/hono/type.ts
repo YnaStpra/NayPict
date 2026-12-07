@@ -4,6 +4,7 @@ interface HonoEnv {
   Variables: {
     locale: string;
     userId: string;
+    sessionUuid?: string;
   };
 }
 

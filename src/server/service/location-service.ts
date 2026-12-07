@@ -87,6 +87,7 @@ const locationService = {
       const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
       const response = await fetch(url, {
         signal: controller.signal,
+        redirect: 'error',
         headers: {
           'User-Agent': 'NayPict-PhotoGallery/1.0 (https://naypict.vercel.app)',
           'Accept-Language': 'id,en;q=0.9',

@@ -19,7 +19,7 @@ import { totpService } from '@/server/service/totp-service';
 import { userService } from '@/server/service/user-service';
 import { sessionService } from '@/server/service/session-service';
 import { sudoService } from '@/server/service/sudo-service';
-import { accountLockoutRateLimiter, loginRateLimiter } from '@/server/lib/rate-limiter';
+import { accountLockoutRateLimiter, loginRateLimiter, totpRateLimiter } from '@/server/lib/rate-limiter';
 import { verifyTurnstileToken } from '@/server/lib/turnstile';
 import { logSecurityAudit } from '@/server/lib/audit';
 import { sendSecurityAlertWebhook } from '@/server/lib/security-alert';
@@ -92,10 +92,12 @@ const loginService = {
       throw new BizError('login.tooManyAttempts');
     }
 
-    // Cloudflare Turnstile Bot Verification (if TURNSTILE_SECRET_KEY is configured in env)
-    const isHuman = await verifyTurnstileToken(params.turnstileToken || '', clientIp);
-    if (!isHuman) {
-      throw new BizError('login.captchaFailed');
+    // Cloudflare Turnstile Bot Verification on primary credential logins (tempToken step relies on verified step-1 session)
+    if (!params.tempToken) {
+      const isHuman = await verifyTurnstileToken(params.turnstileToken || '', clientIp);
+      if (!isHuman) {
+        throw new BizError('login.captchaFailed');
+      }
     }
 
     // IP & Device Fingerprint Anomaly Detection (ANOMALY-01)
@@ -145,6 +147,14 @@ const loginService = {
         || user.status === UserStatusEnum.DISABLE
         || user.tokenVersion !== tempSession.tokenVersion
       ) {
+        await cache.delete(`temp_2fa_${params.tempToken}`);
+        await cache.delete(`temp_2fa_attempts_${params.tempToken}`);
+        throw new BizError('totp.sessionExpired');
+      }
+
+      // Distributed per-IP + user 2FA rate limit to block concurrent brute-force attempts
+      const totpLimit = await totpRateLimiter.consume(`${clientIp}:${tempSession.userId}`);
+      if (!totpLimit.allowed) {
         await cache.delete(`temp_2fa_${params.tempToken}`);
         await cache.delete(`temp_2fa_attempts_${params.tempToken}`);
         throw new BizError('totp.sessionExpired');
@@ -312,6 +322,10 @@ const loginService = {
     const totpStatus = await totpService.getTotpStatus(user.userId);
     if (totpStatus.enabled) {
       if (params.code) {
+        const directTotpLimit = await totpRateLimiter.consume(`${clientIp}:${user.userId}`);
+        if (!directTotpLimit.allowed) {
+          throw new BizError('login.tooManyAttempts');
+        }
         try {
           await totpService.verifyLoginTotp(user.userId, params.code);
         } catch {
@@ -322,6 +336,7 @@ const loginService = {
             throw new BizError('totp.invalidCode');
           }
         }
+        await totpRateLimiter.reset(`${clientIp}:${user.userId}`);
       } else {
         const tempToken = crypto.randomBytes(32).toString('base64url');
         const tempSession: Temp2FaSession = {

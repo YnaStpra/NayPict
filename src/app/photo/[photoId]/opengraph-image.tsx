@@ -378,8 +378,8 @@ export default async function Image({ params }: Props) {
     {
       ...size,
       headers: {
-        "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
-        "CDN-Cache-Control": "public, s-maxage=604800, stale-while-revalidate=86400",
+        "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=60",
+        "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=60",
       },
     }
   )

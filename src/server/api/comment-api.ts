@@ -42,7 +42,7 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
     const photoId = c.req.param('photoId') ?? '';
     const body = await c.req.json<CommentAddBo>().catch(() => ({ photoId: '', name: '', content: '' } as CommentAddBo));
     const clientIp = getClientIp(c);
-    const visitorId = resolveSignedVisitorId(c, body.visitorId);
+    const visitorId = resolveSignedVisitorId(c);
     const sessionId = (body.sessionId?.trim() || '').slice(0, 64);
 
     const data = await commentService.add({
@@ -59,7 +59,7 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
   app.post('/photo/comment/add', async (c: Context) => {
     const body = await c.req.json<CommentAddBo>().catch(() => ({ photoId: '', name: '', content: '' } as CommentAddBo));
     const clientIp = getClientIp(c);
-    const visitorId = resolveSignedVisitorId(c, body.visitorId);
+    const visitorId = resolveSignedVisitorId(c);
     const sessionId = (body.sessionId?.trim() || '').slice(0, 64);
 
     const data = await commentService.add({

@@ -1,6 +1,6 @@
 // This module exposes only public photo derivatives from a private Cloudflare R2 bucket.
 
-const PUBLIC_PREFIXES = Object.freeze(["previews/", "thumbnails/"])
+const PUBLIC_PREFIXES = Object.freeze(["previews/", "thumbnails/", "videos/"])
 const VIDEO_EXTENSIONS = Object.freeze([".mp4", ".webm", ".mov", ".m4v", ".mkv"])
 const READ_METHODS = Object.freeze(["GET", "HEAD"])
 const ALLOW_METHODS = "GET, HEAD, OPTIONS"
@@ -28,13 +28,14 @@ function isTrustedUrlDomain(urlString, allowedOrigin, env) {
   try {
     const parsed = new URL(urlString)
     const host = parsed.hostname.toLowerCase()
-    if (host === "localhost" || host === "127.0.0.1") return true
+    const allowedHost = allowedOrigin ? new URL(allowedOrigin).hostname.toLowerCase() : ""
+    const isAllowedLoopback = allowedHost === "localhost" || allowedHost === "127.0.0.1"
+    if ((host === "localhost" || host === "127.0.0.1") && (isAllowedLoopback || env?.ALLOW_LOCALHOST_CORS === "true")) {
+      return true
+    }
 
-    if (allowedOrigin) {
-      try {
-        const allowedHost = new URL(allowedOrigin).hostname.toLowerCase()
-        if (host === allowedHost || host.endsWith(`.${allowedHost}`)) return true
-      } catch {}
+    if (allowedHost && (host === allowedHost || host.endsWith(`.${allowedHost}`))) {
+      return true
     }
 
     const envDomains = env?.ALLOWED_DOMAINS ? String(env.ALLOWED_DOMAINS).split(",").map((d) => d.trim().toLowerCase()).filter(Boolean) : []
@@ -55,14 +56,17 @@ function isRefererAllowed(referer, allowedOrigin, env) {
 
 
 // Build the CORS and defensive response headers for public media derivatives.
-function buildBaseHeaders(allowedOrigin, requestOrigin) {
+function buildBaseHeaders(allowedOrigin, requestOrigin, env) {
+  const allowOrigin = requestOrigin && isOriginAllowed(requestOrigin, allowedOrigin, env)
+    ? requestOrigin
+    : allowedOrigin
   return new Headers({
-    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": ALLOW_METHODS,
     "Access-Control-Allow-Headers": ALLOW_HEADERS,
     "Access-Control-Expose-Headers": EXPOSE_HEADERS,
     "Cross-Origin-Resource-Policy": "cross-origin",
-    "Vary": "Accept",
+    "Vary": "Origin, Accept",
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; sandbox;",
     "X-Frame-Options": "SAMEORIGIN",
@@ -70,8 +74,8 @@ function buildBaseHeaders(allowedOrigin, requestOrigin) {
 }
 
 // Return a non-cacheable plain-text error with the fixed application CORS policy.
-function errorResponse(message, status, allowedOrigin, extraHeaders = {}, requestOrigin) {
-  const headers = buildBaseHeaders(allowedOrigin, requestOrigin)
+function errorResponse(message, status, allowedOrigin, extraHeaders = {}, requestOrigin, env) {
+  const headers = buildBaseHeaders(allowedOrigin, requestOrigin, env)
   headers.set("Cache-Control", "no-store")
   headers.set("Content-Type", "text/plain; charset=utf-8")
 
@@ -102,18 +106,18 @@ function parseObjectKey(url) {
   }
 }
 
-// Check that a key is a concrete object below one of the public derivative prefixes or a public display video.
+// Check that a key is a concrete object below one of the public derivative/video prefixes or standalone root video.
 function isPublicObjectKey(key) {
-  if (!key || typeof key !== "string") return false
+  if (!key || typeof key !== "string" || key.includes("\0")) return false
   // Strict prefix isolation: originals, backups, and path-traversal attempts must NEVER be served directly by media gateway
-  if (key.startsWith("originals/") || key.startsWith("backups/") || key.includes("../") || key.includes("..\\")) {
+  if (key.startsWith("originals/") || key.startsWith("backups/") || /(^|[\\/])\.\.($|[\\/])/.test(key)) {
     return false
   }
   if (PUBLIC_PREFIXES.some((prefix) => key.startsWith(prefix) && key.length > prefix.length)) {
     return true
   }
   const lowerKey = key.toLowerCase()
-  return VIDEO_EXTENSIONS.some((ext) => lowerKey.endsWith(ext))
+  return !lowerKey.includes("/") && VIDEO_EXTENSIONS.some((ext) => lowerKey.endsWith(ext))
 }
 
 // Permit requests without CORS context or with an approved origin.
@@ -138,8 +142,8 @@ function buildCacheRequest(requestUrl, key) {
 }
 
 // Convert R2 HTTP metadata into immutable public derivative response headers.
-function buildObjectHeaders(object, allowedOrigin, requestOrigin) {
-  const headers = buildBaseHeaders(allowedOrigin, requestOrigin)
+function buildObjectHeaders(object, allowedOrigin, requestOrigin, env) {
+  const headers = buildBaseHeaders(allowedOrigin, requestOrigin, env)
   object.writeHttpMetadata(headers)
   headers.set("Cache-Control", PUBLIC_CACHE_CONTROL)
   headers.set("ETag", object.httpEtag)
@@ -208,15 +212,13 @@ function conditionalResponse(status, headers) {
 
 // Verify HMAC-SHA256 token for protected derivatives and anti-scraping gateway security.
 async function verifyGatewayToken(key, token, exp, secret) {
-  if (!token || !secret) return false
-  if (exp) {
-    const expiresAt = Number.parseInt(exp, 10)
-    if (Number.isNaN(expiresAt) || Math.floor(Date.now() / 1000) > expiresAt) {
-      return false
-    }
+  if (!token || !secret || !exp || !/^\d+$/.test(String(exp))) return false
+  const expiresAt = Number.parseInt(String(exp), 10)
+  if (!Number.isSafeInteger(expiresAt) || Math.floor(Date.now() / 1000) > expiresAt) {
+    return false
   }
 
-  const payload = exp ? `${key}:${exp}` : key
+  const payload = `${key}:${expiresAt}`
   const encoder = new TextEncoder()
   const keyData = encoder.encode(secret)
   const data = encoder.encode(payload)
@@ -249,20 +251,20 @@ async function verifyGatewayToken(key, token, exp, secret) {
 }
 
 // Validate and answer an exact-origin CORS preflight request.
-function handleOptions(request, allowedOrigin) {
+function handleOptions(request, allowedOrigin, env) {
   const requestOrigin = request.headers.get("Origin")
   const requestedMethod = request.headers.get("Access-Control-Request-Method")?.toUpperCase()
 
   if (!requestOrigin || !requestedMethod) {
-    return errorResponse("Invalid CORS preflight.", 400, allowedOrigin, {}, requestOrigin)
+    return errorResponse("Invalid CORS preflight.", 400, allowedOrigin, {}, requestOrigin, env)
   }
 
-  if (!isOriginAllowed(requestOrigin, allowedOrigin)) {
-    return errorResponse("Origin not allowed.", 403, allowedOrigin, {}, requestOrigin)
+  if (!isOriginAllowed(requestOrigin, allowedOrigin, env)) {
+    return errorResponse("Origin not allowed.", 403, allowedOrigin, {}, requestOrigin, env)
   }
 
   if (!READ_METHODS.includes(requestedMethod)) {
-    return errorResponse("Method not allowed.", 405, allowedOrigin, { Allow: ALLOW_METHODS }, requestOrigin)
+    return errorResponse("Method not allowed.", 405, allowedOrigin, { Allow: ALLOW_METHODS }, requestOrigin, env)
   }
 
   const allowedHeaderNames = new Set(ALLOW_HEADERS.toLowerCase().split(", "))
@@ -272,10 +274,10 @@ function handleOptions(request, allowedOrigin) {
     .filter(Boolean)
 
   if (requestedHeaders.some((name) => !allowedHeaderNames.has(name))) {
-    return errorResponse("Request headers not allowed.", 403, allowedOrigin, {}, requestOrigin)
+    return errorResponse("Request headers not allowed.", 403, allowedOrigin, {}, requestOrigin, env)
   }
 
-  const headers = buildBaseHeaders(allowedOrigin, requestOrigin)
+  const headers = buildBaseHeaders(allowedOrigin, requestOrigin, env)
   headers.set("Access-Control-Max-Age", "86400")
   headers.set("Cache-Control", "no-store")
   return new Response(null, { status: 204, headers })
@@ -284,8 +286,9 @@ function handleOptions(request, allowedOrigin) {
 // Serve object metadata for HEAD while reusing a cached GET response when available.
 async function serveHead(request, env, key, allowedOrigin) {
   const requestOrigin = request.headers.get("Origin")
+  const tokenRequired = Boolean(env.MEDIA_GATEWAY_SECRET && env.REQUIRE_SIGNED_TOKEN !== "false")
   const cacheRequest = buildCacheRequest(request.url, key)
-  const cached = await caches.default.match(cacheRequest)
+  const cached = !tokenRequired ? await caches.default.match(cacheRequest) : null
 
   if (cached) {
     const uploaded = cached.headers.get("Last-Modified")
@@ -304,9 +307,9 @@ async function serveHead(request, env, key, allowedOrigin) {
   if (!object && env.VIDEO_BUCKET) {
     object = await env.VIDEO_BUCKET.head(key)
   }
-  if (!object) return errorResponse("Not found.", 404, allowedOrigin, {}, requestOrigin)
+  if (!object) return errorResponse("Not found.", 404, allowedOrigin, {}, requestOrigin, env)
 
-  const headers = buildObjectHeaders(object, allowedOrigin, requestOrigin)
+  const headers = buildObjectHeaders(object, allowedOrigin, requestOrigin, env)
   const status = getHeadPreconditionStatus(request, object)
   return status ? conditionalResponse(status, headers) : new Response(null, { status: 200, headers })
 }
@@ -316,9 +319,10 @@ async function serveGet(request, env, context, key, allowedOrigin) {
   const requestOrigin = request.headers.get("Origin")
   const conditional = isConditionalRequest(request)
   const isRange = request.headers.has("range")
+  const tokenRequired = Boolean(env.MEDIA_GATEWAY_SECRET && env.REQUIRE_SIGNED_TOKEN !== "false")
   const cacheRequest = buildCacheRequest(request.url, key)
 
-  if (!conditional && !isRange) {
+  if (!conditional && !isRange && !tokenRequired) {
     const cached = await caches.default.match(cacheRequest)
     if (cached) return cached
   }
@@ -335,9 +339,12 @@ async function serveGet(request, env, context, key, allowedOrigin) {
     object = await env.VIDEO_BUCKET.get(key, getOptions)
   }
 
-  if (!object) return errorResponse("Not found.", 404, allowedOrigin, {}, requestOrigin)
+  if (!object) return errorResponse("Not found.", 404, allowedOrigin, {}, requestOrigin, env)
 
-  const headers = buildObjectHeaders(object, allowedOrigin, requestOrigin)
+  const headers = buildObjectHeaders(object, allowedOrigin, requestOrigin, env)
+  if (tokenRequired) {
+    headers.set("Cache-Control", "private, no-store")
+  }
   if (!("body" in object)) {
     return conditionalResponse(getHeadPreconditionStatus(request, object) ?? 412, headers)
   }
@@ -345,7 +352,7 @@ async function serveGet(request, env, context, key, allowedOrigin) {
   const status = isRange && "range" in object && object.range ? 206 : 200
   const response = new Response(object.body, { status, headers })
 
-  if (!conditional && !isRange && status === 200) {
+  if (!conditional && !isRange && status === 200 && !tokenRequired) {
     context.waitUntil(caches.default.put(cacheRequest, response.clone()))
   }
 
@@ -376,24 +383,24 @@ const mediaGateway = {
     }
 
     if (request.method === "OPTIONS") {
-      return handleOptions(request, allowedOrigin)
+      return handleOptions(request, allowedOrigin, env)
     }
 
     if (!READ_METHODS.includes(request.method)) {
-      return errorResponse("Method not allowed.", 405, allowedOrigin, { Allow: ALLOW_METHODS })
+      return errorResponse("Method not allowed.", 405, allowedOrigin, { Allow: ALLOW_METHODS }, undefined, env)
     }
 
     if (!isRequestOriginAllowed(request, allowedOrigin, env)) {
-      return errorResponse("Origin not allowed.", 403, allowedOrigin)
+      return errorResponse("Origin not allowed.", 403, allowedOrigin, {}, undefined, env)
     }
 
     const referer = request.headers.get("Referer")
     if (referer && !isRefererAllowed(referer, allowedOrigin, env)) {
-      return errorResponse("Hotlinking forbidden.", 403, allowedOrigin)
+      return errorResponse("Hotlinking forbidden.", 403, allowedOrigin, {}, undefined, env)
     }
 
     if (!env.MEDIA_BUCKET) {
-      return errorResponse("Media bucket is not configured.", 500, allowedOrigin)
+      return errorResponse("Media bucket is not configured.", 500, allowedOrigin, {}, undefined, env)
     }
 
     const secret = env.MEDIA_GATEWAY_SECRET
@@ -405,10 +412,10 @@ const mediaGateway = {
       if (token) {
         const isValid = await verifyGatewayToken(key, token, exp, secret)
         if (!isValid) {
-          return errorResponse("Invalid or expired media token.", 403, allowedOrigin)
+          return errorResponse("Invalid or expired media token.", 403, allowedOrigin, {}, undefined, env)
         }
-      } else if (env.REQUIRE_SIGNED_TOKEN === "true") {
-        return errorResponse("Signed media token required.", 401, allowedOrigin)
+      } else if (env.REQUIRE_SIGNED_TOKEN !== "false") {
+        return errorResponse("Signed media token required.", 401, allowedOrigin, {}, undefined, env)
       }
     }
 

@@ -72,7 +72,7 @@ export function registerWebauthnApi(app: Hono<HonoEnv>) {
   // Public WebAuthn authentication challenge (rate-limited)
   app.post('/webauthn/login/options', async (c: Context) => {
     const clientIp = getClientIp(c);
-    const limitCheck = await loginRateLimiter.check(clientIp);
+    const limitCheck = await loginRateLimiter.consume(clientIp);
     if (!limitCheck.allowed) {
       c.header('Retry-After', String(Math.ceil(limitCheck.resetMs / 1000)));
       return c.json(result.fail('Too many authentication attempts. Please try again later.', 429), 429);

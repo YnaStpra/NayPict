@@ -1,3 +1,5 @@
+import dns from 'node:dns/promises';
+import { isPrivateOrReservedIp, isValidIp } from '@/server/lib/ip';
 import { parseUserAgent } from '@/server/lib/user-agent';
 
 /**
@@ -24,35 +26,12 @@ function isPrivateOrDisallowedIpLiteral(host: string): boolean {
     clean === 'localhost' ||
     clean === '0.0.0.0' ||
     clean === '::' ||
-    clean === '::1' ||
-    clean.startsWith('fc') ||
-    clean.startsWith('fd') ||
-    clean.startsWith('fe80') ||
-    clean.startsWith('::ffff:127.') ||
-    clean.startsWith('::ffff:10.') ||
-    clean.startsWith('::ffff:169.254.') ||
-    clean.startsWith('::ffff:192.168.')
+    clean === '::1'
   ) {
     return true;
   }
 
-  const ipv4Match = clean.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const [, a, b] = ipv4Match.map(Number);
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
+  return isValidIp(clean) ? isPrivateOrReservedIp(clean) : false;
 }
 
 /**
@@ -123,6 +102,15 @@ export async function sendSecurityAlertWebhook(alert: SecurityAnomalyAlert): Pro
   };
 
   try {
+    const host = webhookUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!isValidIp(host)) {
+      const addresses = await dns.lookup(host, { all: true });
+      if (!addresses.length || addresses.some((addr) => isPrivateOrReservedIp(addr.address))) {
+        console.warn('[SECURITY-ALERT] SECURITY_ALERT_WEBHOOK_URL resolved to disallowed private/internal IP.');
+        return false;
+      }
+    }
+
     const res = await fetch(webhookUrl.toString(), {
       method: 'POST',
       headers: {
@@ -130,6 +118,7 @@ export async function sendSecurityAlertWebhook(alert: SecurityAnomalyAlert): Pro
         'User-Agent': 'NayPict-Security-Monitor/1.0',
       },
       body: JSON.stringify(payload),
+      redirect: 'error',
       signal: AbortSignal.timeout(3000),
     });
     return res.ok;

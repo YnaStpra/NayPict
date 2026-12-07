@@ -133,7 +133,9 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
           details: cleanDetails ? JSON.stringify(cleanDetails) : null,
         })
         .onConflictDoNothing()
-        .catch(() => {});
+        .catch((err) => {
+          console.warn('[SECURITY_AUDIT] Failed to persist audit record to PostgreSQL:', err instanceof Error ? err.message : String(err));
+        });
     }
 
     // 3. Persist to cache layer asynchronously as secondary warm mirror

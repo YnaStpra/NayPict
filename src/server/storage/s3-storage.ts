@@ -56,12 +56,17 @@ function getBucketAllowedOrigins(): string[] {
     origins.add('http://localhost:3000');
     origins.add('http://127.0.0.1:3000');
   }
-  return origins.size > 0 ? Array.from(origins) : ['*'];
+  return Array.from(origins);
 }
 
 // Ensure bucket has scoped CORS headers for direct browser PUT uploads
 async function ensureBucketCors(client: S3Client, bucket: string): Promise<void> {
   if (corsConfiguredBuckets.has(bucket)) return;
+
+  const allowedOrigins = getBucketAllowedOrigins();
+  if (allowedOrigins.length === 0) {
+    return;
+  }
 
   try {
     const { PutBucketCorsCommand } = await import('@aws-sdk/client-s3');
@@ -71,9 +76,9 @@ async function ensureBucketCors(client: S3Client, bucket: string): Promise<void>
         CORSConfiguration: {
           CORSRules: [
             {
-              AllowedHeaders: ['*'],
+              AllowedHeaders: ['Content-Type', 'Content-Length', 'Content-MD5', 'Authorization', 'x-amz-*'],
               AllowedMethods: ['GET', 'HEAD', 'PUT'],
-              AllowedOrigins: getBucketAllowedOrigins(),
+              AllowedOrigins: allowedOrigins,
               ExposeHeaders: ['ETag', 'Content-Range', 'Accept-Ranges', 'x-amz-request-id'],
               MaxAgeSeconds: 3600,
             },
@@ -104,7 +109,8 @@ class S3StorageStrategy implements StorageStrategy {
     if (process.env.NODE_ENV === 'production') {
       try {
         const parsedUrl = new URL(endpoint);
-        const isLocalHost = parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === '::1';
+        const cleanHost = parsedUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+        const isLocalHost = cleanHost === 'localhost' || cleanHost === '127.0.0.1' || cleanHost === '::1';
         if (!isLocalHost && parsedUrl.protocol !== 'https:') {
           throw new BizError('s3.httpsRequiredInProduction');
         }
@@ -235,7 +241,7 @@ class S3StorageStrategy implements StorageStrategy {
 
     const validKeys = Array.from(new Set(
       keys
-        .filter((k): k is string => Boolean(k && typeof k === 'string' && k.trim() && !k.includes('..')))
+        .filter((k): k is string => Boolean(k && typeof k === 'string' && k.trim() && !k.includes('\0') && !/(^|[\\/])\.\.($|[\\/])/.test(k)))
         .map((k) => k.trim())
     ));
 
@@ -316,7 +322,10 @@ class S3StorageStrategy implements StorageStrategy {
   }
 
   // Generate presigned PUT URL for a specific part in a multipart upload (default 15 mins).
-  async getPresignedPartUrl(key: string, uploadId: string, partNumber: number, storage: Storage, expiresIn = 900): Promise<string> {
+  async getPresignedPartUrl(key: string, uploadId: string, partNumber: number, storage: Storage, expiresIn = 900, contentLength?: number): Promise<string> {
+    if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10000) {
+      throw new BizError('param.invalid');
+    }
     const boundedExpiresIn = Math.min(Math.max(Number(expiresIn) || 900, 60), 900);
     const client = this.createClient(storage);
     const bucket = storage.bucket?.trim();
@@ -330,6 +339,7 @@ class S3StorageStrategy implements StorageStrategy {
       Key: key,
       UploadId: uploadId,
       PartNumber: partNumber,
+      ...(typeof contentLength === 'number' && Number.isFinite(contentLength) && contentLength > 0 ? { ContentLength: contentLength } : {}),
     });
 
     const { getSignedUrl } = await import('@aws-sdk/s3-request-presigner');
