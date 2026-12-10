@@ -153,4 +153,25 @@ describe('S3 Storage Boundary & Sanitization Suite', () => {
       assert.equal(await expiresFor(-10), 60);
     });
   });
+
+  describe('bucket CORS bootstrap', () => {
+    it('issues one PutBucketCors for concurrent presign requests and skips it once configured', async () => {
+      env.NODE_ENV = 'development';
+      const strategy = new S3StorageStrategy();
+      const sent = stubClient(strategy);
+      const corsCalls = () => sent.filter((s) => s.name === 'PutBucketCorsCommand').length;
+
+      await Promise.all(
+        Array.from({ length: 5 }, (_, i) =>
+          strategy.getPresignedPutUrl(`originals/${i}.jpg`, 'image/jpeg', baseStorage)
+        )
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(corsCalls(), 1);
+
+      await strategy.getPresignedPutUrl('originals/later.jpg', 'image/jpeg', baseStorage);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(corsCalls(), 1);
+    });
+  });
 });

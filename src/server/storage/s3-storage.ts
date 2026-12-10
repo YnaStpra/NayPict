@@ -32,6 +32,7 @@ import { formatHttpUrl } from '@/lib/url';
 
 const s3ClientCache = new Map<string, S3Client>();
 const corsConfiguredBuckets = new Set<string>();
+const corsInFlight = new Map<string, Promise<void>>();
 
 // Resolve approved origins for direct-to-bucket browser uploads
 function getBucketAllowedOrigins(): string[] {
@@ -63,6 +64,16 @@ function getBucketAllowedOrigins(): string[] {
 async function ensureBucketCors(client: S3Client, bucket: string): Promise<void> {
   if (corsConfiguredBuckets.has(bucket)) return;
 
+  // Concurrent uploads to a new bucket share one PutBucketCors call instead of racing duplicates
+  const pending = corsInFlight.get(bucket);
+  if (pending) return pending;
+
+  const task = applyBucketCors(client, bucket).finally(() => corsInFlight.delete(bucket));
+  corsInFlight.set(bucket, task);
+  return task;
+}
+
+async function applyBucketCors(client: S3Client, bucket: string): Promise<void> {
   const allowedOrigins = getBucketAllowedOrigins();
   if (allowedOrigins.length === 0) {
     return;
@@ -493,6 +504,7 @@ registerStorageStrategy(StorageTypeEnum.S3, () => new S3StorageStrategy());
 export function clearS3ClientCache(): void {
   s3ClientCache.clear();
   corsConfiguredBuckets.clear();
+  corsInFlight.clear();
 }
 
 export { S3StorageStrategy };
