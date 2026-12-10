@@ -1,5 +1,4 @@
 import { Hono, Context } from "hono";
-import { getCookie } from "hono/cookie";
 import result from '@/server/model/result';
 import { commentService } from '@/server/service/comment-service';
 import { type CommentAddBo, type CommentDeleteBo, type CommentListAdminBo, type CommentReplyBo } from '@/server/entity/bo/comment';
