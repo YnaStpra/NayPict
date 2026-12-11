@@ -1,4 +1,5 @@
 import { http } from "@/request/request";
+import { type UserInfoVo } from "@/server/entity/vo/user";
 
 export interface WebauthnCredentialVo {
   id: string;
@@ -47,7 +48,7 @@ export function verifyPasskeyLogin(params: {
   turnstileToken?: string;
 }) {
   return http.post<{
-    user: any;
+    user: UserInfoVo;
     isNewDevice?: boolean;
   }>('/webauthn/login/verify', params);
 }

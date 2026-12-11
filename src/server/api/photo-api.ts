@@ -28,10 +28,7 @@ import { downloadRateLimiter, photoDuplicatesRateLimiter, photoListRateLimiter, 
 import { getClientIp } from '@/server/lib/ip';
 import { logSecurityAudit } from '@/server/lib/audit';
 import { settingService } from '@/server/service/setting-service';
-import { SettingHideGpsEnum, SettingWatermarkEnum } from '@/server/enums/setting-enum';
-import { applyWatermark } from '@/server/lib/photo-watermark';
-import sharp from 'sharp';
-import { SHARP_SECURITY_OPTIONS } from '@/server/lib/photo-process';
+import { SettingHideGpsEnum } from '@/server/enums/setting-enum';
 import { buildContentDisposition } from '@/server/lib/file';
 import { sudoService } from '@/server/service/sudo-service';
 import { storageService } from '@/server/service/storage-service';

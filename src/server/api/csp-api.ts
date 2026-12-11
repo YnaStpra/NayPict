@@ -43,7 +43,7 @@ export function registerCspApi(app: Hono<HonoEnv>) {
 
     try {
       const contentType = c.req.header('content-type') || '';
-      let reportData: any = null;
+      let reportData: unknown = null;
 
       if (
         contentType.includes('application/json') ||
@@ -62,8 +62,10 @@ export function registerCspApi(app: Hono<HonoEnv>) {
         }
       }
 
-      if (reportData) {
-        const cspReport = reportData['csp-report'] || reportData.body || reportData;
+      if (reportData && typeof reportData === 'object') {
+        const payload = reportData as Record<string, unknown>;
+        const rawReport = payload['csp-report'] || payload.body || payload;
+        const cspReport = (rawReport && typeof rawReport === 'object' ? rawReport : {}) as Record<string, unknown>;
         const violatedDirective = String(cspReport?.['violated-directive'] || cspReport?.effectiveDirective || 'unknown').slice(0, 120);
         const blockedUri = String(cspReport?.['blocked-uri'] || cspReport?.blockedURL || 'unknown').slice(0, 240);
         const documentUri = String(cspReport?.['document-uri'] || cspReport?.documentURL || '').slice(0, 200);

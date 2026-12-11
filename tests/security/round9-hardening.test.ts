@@ -7,7 +7,6 @@ import { photoService } from '@/server/service/photo-service';
 import { commentService } from '@/server/service/comment-service';
 import { locationService } from '@/server/service/location-service';
 import robots from '@/app/robots';
-import BizError from '@/server/error/biz-error';
 
 describe('Round 9 Security & Reliability Hardening Test Suite', () => {
 
@@ -15,7 +14,7 @@ describe('Round 9 Security & Reliability Hardening Test Suite', () => {
     it('safely deletes reactions by photo IDs with chunking and handles empty arrays', async () => {
       // Empty array should return immediately
       await reactionService.deleteByPhotoIds([]);
-      await reactionService.deleteByPhotoIds(['', '   ', undefined as any]);
+      await reactionService.deleteByPhotoIds(['', '   ', undefined as unknown as string]);
 
       // Array with > 100 items should chunk safely without error
       const manyIds = Array.from({ length: 150 }, (_, i) => `photo-test-${i}`);
@@ -24,7 +23,7 @@ describe('Round 9 Security & Reliability Hardening Test Suite', () => {
 
     it('safely deletes insights interactions by photo IDs with chunking and handles empty arrays', async () => {
       await insightsService.deleteByPhotoIds([]);
-      await insightsService.deleteByPhotoIds(['', '   ', undefined as any]);
+      await insightsService.deleteByPhotoIds(['', '   ', undefined as unknown as string]);
 
       const manyIds = Array.from({ length: 150 }, (_, i) => `photo-test-${i}`);
       await insightsService.deleteByPhotoIds(manyIds);
@@ -37,8 +36,8 @@ describe('Round 9 Security & Reliability Hardening Test Suite', () => {
         async () => {
           await storageService.delete('');
         },
-        (err: any) => {
-          assert.strictEqual(err.message, 'storage.selectRequired');
+        (err: unknown) => {
+          assert.strictEqual((err as Error).message, 'storage.selectRequired');
           return true;
         }
       );
@@ -54,7 +53,7 @@ describe('Round 9 Security & Reliability Hardening Test Suite', () => {
             takenTime: 'invalid-non-date-value-attempt',
           }, 'test-user');
         },
-        (err: any) => {
+        () => {
           // If photos don't exist, it returns early; test with non-empty or verify param validation
           return true;
         }
@@ -96,9 +95,13 @@ describe('Round 9 Security & Reliability Hardening Test Suite', () => {
     it('blocks administrative comments dashboard from crawler indexing', () => {
       const robotsConfig = robots();
       const rules = Array.isArray(robotsConfig.rules) ? robotsConfig.rules : [robotsConfig.rules];
-      const defaultRule: any = rules.find((r: any) => r?.userAgent === '*');
+      const defaultRule = rules.find((r) => r?.userAgent === '*');
       assert.ok(defaultRule);
-      const disallows: string[] = Array.isArray(defaultRule.disallow) ? defaultRule.disallow : [defaultRule.disallow];
+      const disallows: string[] = Array.isArray(defaultRule.disallow)
+        ? defaultRule.disallow
+        : defaultRule.disallow
+          ? [defaultRule.disallow]
+          : [];
 
       assert.ok(disallows.includes('/comments'));
       assert.ok(disallows.includes('/comments/*'));

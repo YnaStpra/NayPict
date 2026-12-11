@@ -1,10 +1,9 @@
 import type { Hono, Context } from 'hono';
-import { getCookie, setCookie } from 'hono/cookie';
+import { getCookie } from 'hono/cookie';
 import result from '@/server/model/result';
 import BizError from '@/server/error/biz-error';
 import { reactionService } from '@/server/service/reaction-service';
 import { type PhotoReactionAddBo, type PhotoReactionsQueryBo } from '@/server/entity/bo/reaction';
-import { createId } from '@/server/lib/id';
 import { getClientIp } from '@/server/lib/ip';
 import { reactionRateLimiter } from '@/server/lib/rate-limiter';
 import { checkIsAdmin } from '@/server/security/security';

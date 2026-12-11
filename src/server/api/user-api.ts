@@ -275,7 +275,7 @@ export function registerUserApi(app: Hono<HonoEnv>) {
       return c.json(result.fail('Sudo elevation rate limit exceeded. Please wait a moment.', 429), 429);
     }
 
-    const body = await c.req.json<{ response: any }>();
+    const body = await c.req.json<{ response: Parameters<typeof webauthnService.verifySudoAssertion>[1] }>();
     try {
       await webauthnService.verifySudoAssertion(currentUserId, body.response);
     } catch (err) {
