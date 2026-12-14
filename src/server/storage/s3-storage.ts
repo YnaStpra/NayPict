@@ -42,7 +42,7 @@ function getBucketAllowedOrigins(): string[] {
     try {
       const url = new URL(raw.includes('://') ? raw.trim() : `https://${raw.trim()}`);
       origins.add(url.origin);
-    } catch {}
+    } catch { }
   };
 
   addOrigin(process.env.APP_URL);

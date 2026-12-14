@@ -1,9 +1,9 @@
-'use client'
+"use client";
 
-import { useEffect, useState, useCallback, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import dynamic from 'next/dynamic'
+import { useEffect, useState, useCallback, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   FolderHeart,
   Image as ImageIcon,
@@ -12,134 +12,158 @@ import {
   Eye,
   EyeOff,
   RotateCw,
-} from 'lucide-react'
-import { NaypictLogo } from '@/components/icons/naypict-logo'
-import { type PhotoVo } from '@/server/entity/vo/photo'
-import { photoLandingList } from '@/request/photo'
-import { saveOfflineCatalog } from '@/lib/offline-catalog'
-import { markThumbnailLoaded } from '@/components/photo/photo-card'
+} from "lucide-react";
+import { NaypictLogo } from "@/components/icons/naypict-logo";
+import { type PhotoVo } from "@/server/entity/vo/photo";
+import { photoLandingList } from "@/request/photo";
+import { saveOfflineCatalog } from "@/lib/offline-catalog";
+import { markThumbnailLoaded } from "@/components/photo/photo-card";
 
 const InfiniteGallery = dynamic(
-  () => import('@/components/gallery/infinite-gallery').then((mod) => mod.InfiniteGallery),
-  { ssr: false }
-)
+  () =>
+    import("@/components/gallery/infinite-gallery").then(
+      (mod) => mod.InfiniteGallery,
+    ),
+  { ssr: false },
+);
 
 interface LandingClientProps {
-  initialPhotos: PhotoVo[]
-  initialTotal?: number
+  initialPhotos: PhotoVo[];
+  initialTotal?: number;
 }
 
-export function LandingClient({ initialPhotos, initialTotal }: LandingClientProps) {
-  const router = useRouter()
-  const [photos, setPhotos] = useState<PhotoVo[]>(initialPhotos || [])
-  const [loading, setLoading] = useState(false)
-  const [loadError, setLoadError] = useState(false)
-  const [navigatingTarget, setNavigatingTarget] = useState<string | null>(null)
-  const [isZenMode, setIsZenMode] = useState(false)
-  const [viewportTier, setViewportTier] = useState<'mobile' | 'tablet' | 'desktop'>('desktop')
+export function LandingClient({
+  initialPhotos,
+  initialTotal,
+}: LandingClientProps) {
+  const router = useRouter();
+  const [photos, setPhotos] = useState<PhotoVo[]>(initialPhotos || []);
+  const [totalMediaCount, setTotalMediaCount] = useState(
+    initialTotal ?? initialPhotos.length,
+  );
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [navigatingTarget, setNavigatingTarget] = useState<string | null>(null);
+  const [isZenMode, setIsZenMode] = useState(false);
+  const [viewportTier, setViewportTier] = useState<
+    "mobile" | "tablet" | "desktop"
+  >("desktop");
 
   useEffect(() => {
-    const handlePageShow = () => setNavigatingTarget(null)
-    window.addEventListener('pageshow', handlePageShow)
-    return () => window.removeEventListener('pageshow', handlePageShow)
-  }, [])
+    const handlePageShow = () => setNavigatingTarget(null);
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   // Responsive canvas sizing across Mobile (<640px), Tablet (640-1024px), Desktop (>1024px)
   useEffect(() => {
     const syncTier = () => {
-      const w = window.innerWidth
-      setViewportTier(w < 640 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop')
-    }
-    syncTier()
-    window.addEventListener('resize', syncTier)
-    return () => window.removeEventListener('resize', syncTier)
-  }, [])
+      const w = window.innerWidth;
+      setViewportTier(w < 640 ? "mobile" : w < 1024 ? "tablet" : "desktop");
+    };
+    syncTier();
+    window.addEventListener("resize", syncTier);
+    return () => window.removeEventListener("resize", syncTier);
+  }, []);
 
   // Seed gallery catalog cache and warm thumbnail memory cache
   useEffect(() => {
     if (photos && photos.length > 0) {
-      const total = initialTotal ?? photos.length
-      saveOfflineCatalog(photos, total)
+      saveOfflineCatalog(photos, totalMediaCount);
       photos.forEach((photo) => {
-        const src = photo.thumbnail || photo.preview || photo.key
+        const src = photo.thumbnail || photo.preview || photo.key;
         if (src) {
-          markThumbnailLoaded(src)
+          markThumbnailLoaded(src);
         }
-      })
+      });
     }
-  }, [photos, initialTotal])
+  }, [photos, totalMediaCount]);
 
-  const handlePhotoClick = useCallback((index: number, photo?: PhotoVo) => {
-    if (photo?.photoId) {
-      router.push(`/photos?photoId=${photo.photoId}`)
-    }
-  }, [router])
+  const handlePhotoClick = useCallback(
+    (index: number, photo?: PhotoVo) => {
+      if (photo?.photoId) {
+        router.push(`/photos?photoId=${photo.photoId}`);
+      }
+    },
+    [router],
+  );
 
   // Handle direct photo share URL redirect (e.g. /?photoId=123 -> /photos?photoId=123)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const photoId = new URLSearchParams(window.location.search).get('photoId')
+    if (typeof window !== "undefined") {
+      const photoId = new URLSearchParams(window.location.search).get(
+        "photoId",
+      );
       if (photoId) {
-        router.replace(`/photos?photoId=${photoId}`)
+        router.replace(`/photos?photoId=${photoId}`);
       }
     }
-  }, [router])
+  }, [router]);
 
   const fetchLandingPhotos = useCallback(() => {
-    setLoading(true)
-    setLoadError(false)
+    setLoading(true);
+    setLoadError(false);
     photoLandingList(70)
       .then((res) => {
         if (res?.list) {
-          setPhotos(res.list)
+          setPhotos(res.list);
+          setTotalMediaCount(res.total ?? res.list.length);
         }
       })
       .catch((err) => {
-        console.error('[Landing] Failed to fetch gallery photos:', err)
-        setLoadError(true)
+        console.error("[Landing] Failed to fetch gallery photos:", err);
+        setLoadError(true);
       })
       .finally(() => {
-        setLoading(false)
-      })
-  }, [])
+        setLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
-    if (initialPhotos && initialPhotos.length > 0) return
-    fetchLandingPhotos()
-  }, [initialPhotos, fetchLandingPhotos])
+    if (initialPhotos && initialPhotos.length > 0) return;
+    fetchLandingPhotos();
+  }, [initialPhotos, fetchLandingPhotos]);
 
   // Keyboard shortcut listener: 'Z' toggles Zen mode, 'Escape' exits Zen mode
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-        return
+      const target = e.target as HTMLElement;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
       }
 
-      if (e.key === 'Escape' && isZenMode) {
-        setIsZenMode(false)
-      } else if ((e.key === 'z' || e.key === 'Z') && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        setIsZenMode((prev) => !prev)
+      if (e.key === "Escape" && isZenMode) {
+        setIsZenMode(false);
+      } else if (
+        (e.key === "z" || e.key === "Z") &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        setIsZenMode((prev) => !prev);
       }
-    }
+    };
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isZenMode])
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isZenMode]);
 
   const displayPhotos = useMemo(() => {
-    const list = photos.length > 0 ? photos : initialPhotos
-    return list.filter((p) => !p.type?.startsWith('video/'))
-  }, [photos, initialPhotos])
-
-  const totalCuratedCount = initialTotal || photos.length || 0
+    const list = photos.length > 0 ? photos : initialPhotos;
+    return list.filter((p) => !p.type?.startsWith("video/"));
+  }, [photos, initialPhotos]);
 
   const gallerySizing =
-    viewportTier === 'mobile'
+    viewportTier === "mobile"
       ? { density: 10, imageWidth: 128, imageHeight: 128 }
-      : viewportTier === 'tablet'
-      ? { density: 12, imageWidth: 152, imageHeight: 152 }
-      : { density: 15, imageWidth: 175, imageHeight: 175 }
+      : viewportTier === "tablet"
+        ? { density: 12, imageWidth: 152, imageHeight: 152 }
+        : { density: 15, imageWidth: 175, imageHeight: 175 };
 
   return (
     <main
@@ -171,7 +195,9 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
               </div>
             ) : loadError ? (
               <div className="flex flex-col items-center gap-2">
-                <p className="text-sm text-neutral-200">Unable to load gallery photos.</p>
+                <p className="text-sm text-neutral-200">
+                  Unable to load gallery photos.
+                </p>
                 <button
                   type="button"
                   onClick={fetchLandingPhotos}
@@ -182,7 +208,9 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
                 </button>
               </div>
             ) : (
-              <p className="text-sm text-neutral-300">No public photos available yet.</p>
+              <p className="text-sm text-neutral-300">
+                No public photos available yet.
+              </p>
             )}
           </div>
         )}
@@ -195,7 +223,7 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
           className="pointer-events-none absolute top-0 left-0 w-full max-w-[700px] h-[520px] z-10"
           style={{
             background:
-              'radial-gradient(ellipse 90% 85% at 0% 0%, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.65) 45%, rgba(0, 0, 0, 0.25) 75%, transparent 100%)',
+              "radial-gradient(ellipse 90% 85% at 0% 0%, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.65) 45%, rgba(0, 0, 0, 0.25) 75%, transparent 100%)",
           }}
         />
       </div>
@@ -203,12 +231,14 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
       {/* Top Region */}
       <header
         className={`fixed top-0 inset-x-0 z-20 px-3.5 sm:px-6 md:px-8 flex flex-wrap items-start justify-between gap-3 pointer-events-none transition-all duration-300 ease-out ${
-          isZenMode ? 'opacity-0 -translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
+          isZenMode
+            ? "opacity-0 -translate-y-4 pointer-events-none"
+            : "opacity-100 translate-y-0"
         }`}
         style={{
-          paddingTop: 'max(0.875rem, env(safe-area-inset-top, 0.875rem))',
-          paddingLeft: 'max(0.875rem, env(safe-area-inset-left, 0.875rem))',
-          paddingRight: 'max(0.875rem, env(safe-area-inset-right, 0.875rem))',
+          paddingTop: "max(0.875rem, env(safe-area-inset-top, 0.875rem))",
+          paddingLeft: "max(0.875rem, env(safe-area-inset-left, 0.875rem))",
+          paddingRight: "max(0.875rem, env(safe-area-inset-right, 0.875rem))",
         }}
       >
         {/* Top-Left: Brand Identity & Headline */}
@@ -224,26 +254,26 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
 
           <div className="space-y-1 sm:space-y-1.5">
             <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight text-white leading-[1.08] [text-shadow:_0_2px_12px_rgba(0,0,0,0.95)]">
-              Personal Photo &amp;<br />
+              Personal Photo &amp;
+              <br />
               <span className="text-neutral-200 font-normal">
                 Video Archive
               </span>
             </h1>
             <p className="text-xs sm:text-sm text-neutral-200 font-normal leading-relaxed max-w-[290px] sm:max-w-sm md:max-w-md pt-0.5 [text-shadow:_0_1px_8px_rgba(0,0,0,0.95)]">
-              Browse the gallery canvas. Select any frame to view the full image.
+              Browse the gallery canvas. Select any frame to view the full
+              image.
             </p>
           </div>
         </div>
 
         {/* Top-Right Item Counter */}
-        {totalCuratedCount > 0 && (
+        {totalMediaCount > 0 && (
           <div
             data-dark-surface="true"
             className="pointer-events-auto flex items-center px-3 py-1.5 rounded-full bg-black/85 border border-white/20 text-neutral-100 text-xs font-mono tabular-nums flex-shrink-0"
           >
-            <span>
-              {totalCuratedCount.toLocaleString()} items
-            </span>
+            <span>{totalMediaCount.toLocaleString()} items</span>
           </div>
         )}
       </header>
@@ -251,12 +281,14 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
       {/* Bottom Floating Navigation Dock */}
       <div
         className={`fixed bottom-0 inset-x-0 z-20 px-3.5 sm:px-6 md:px-8 flex justify-center pointer-events-none transition-all duration-300 ease-out ${
-          isZenMode ? 'opacity-0 translate-y-6 pointer-events-none' : 'opacity-100 translate-y-0'
+          isZenMode
+            ? "opacity-0 translate-y-6 pointer-events-none"
+            : "opacity-100 translate-y-0"
         }`}
         style={{
-          paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 1rem))',
-          paddingLeft: 'max(0.875rem, env(safe-area-inset-left, 0.875rem))',
-          paddingRight: 'max(0.875rem, env(safe-area-inset-right, 0.875rem))',
+          paddingBottom: "max(1rem, env(safe-area-inset-bottom, 1rem))",
+          paddingLeft: "max(0.875rem, env(safe-area-inset-left, 0.875rem))",
+          paddingRight: "max(0.875rem, env(safe-area-inset-right, 0.875rem))",
         }}
       >
         <nav
@@ -268,18 +300,26 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
           <Link
             href="/photos"
             prefetch={true}
-            onClick={() => setNavigatingTarget('/photos')}
+            onClick={() => setNavigatingTarget("/photos")}
             className={`group relative flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 py-2 rounded-xl md:rounded-full bg-white text-black font-medium text-xs sm:text-sm hover:bg-neutral-200 active:scale-[0.98] transition-[background-color,opacity,transform] duration-150 cursor-pointer ${
-              navigatingTarget && navigatingTarget !== '/photos' ? 'opacity-60 pointer-events-none' : ''
-            } ${navigatingTarget === '/photos' ? 'ring-2 ring-white/50 bg-white/90 pointer-events-none' : ''}`}
+              navigatingTarget && navigatingTarget !== "/photos"
+                ? "opacity-60 pointer-events-none"
+                : ""
+            } ${navigatingTarget === "/photos" ? "ring-2 ring-white/50 bg-white/90 pointer-events-none" : ""}`}
           >
-            <ImageIcon className="size-4 stroke-[1.5] text-black flex-shrink-0" aria-hidden="true" />
+            <ImageIcon
+              className="size-4 stroke-[1.5] text-black flex-shrink-0"
+              aria-hidden="true"
+            />
             <span className="tracking-tight whitespace-nowrap">
               <span className="inline sm:hidden">Gallery</span>
               <span className="hidden sm:inline">Open Gallery</span>
             </span>
-            {navigatingTarget === '/photos' && (
-              <Loader2 className="size-3.5 animate-spin text-black" aria-hidden="true" />
+            {navigatingTarget === "/photos" && (
+              <Loader2
+                className="size-3.5 animate-spin text-black"
+                aria-hidden="true"
+              />
             )}
           </Link>
 
@@ -287,15 +327,23 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
           <Link
             href="/albums"
             prefetch={true}
-            onClick={() => setNavigatingTarget('/albums')}
+            onClick={() => setNavigatingTarget("/albums")}
             className={`group flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl md:rounded-full text-neutral-200 hover:text-white hover:bg-white/10 active:bg-white/15 text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer ${
-              navigatingTarget && navigatingTarget !== '/albums' ? 'opacity-60 pointer-events-none' : ''
-            } ${navigatingTarget === '/albums' ? 'bg-white/15 text-white pointer-events-none' : ''}`}
+              navigatingTarget && navigatingTarget !== "/albums"
+                ? "opacity-60 pointer-events-none"
+                : ""
+            } ${navigatingTarget === "/albums" ? "bg-white/15 text-white pointer-events-none" : ""}`}
           >
-            <FolderHeart className="size-4 stroke-[1.5] text-neutral-200 group-hover:text-white transition-colors flex-shrink-0" aria-hidden="true" />
+            <FolderHeart
+              className="size-4 stroke-[1.5] text-neutral-200 group-hover:text-white transition-colors flex-shrink-0"
+              aria-hidden="true"
+            />
             <span className="whitespace-nowrap">Albums</span>
-            {navigatingTarget === '/albums' && (
-              <Loader2 className="size-3.5 animate-spin text-white" aria-hidden="true" />
+            {navigatingTarget === "/albums" && (
+              <Loader2
+                className="size-3.5 animate-spin text-white"
+                aria-hidden="true"
+              />
             )}
           </Link>
 
@@ -303,15 +351,23 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
           <Link
             href="/map"
             prefetch={true}
-            onClick={() => setNavigatingTarget('/map')}
+            onClick={() => setNavigatingTarget("/map")}
             className={`group flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl md:rounded-full text-neutral-200 hover:text-white hover:bg-white/10 active:bg-white/15 text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer ${
-              navigatingTarget && navigatingTarget !== '/map' ? 'opacity-60 pointer-events-none' : ''
-            } ${navigatingTarget === '/map' ? 'bg-white/15 text-white pointer-events-none' : ''}`}
+              navigatingTarget && navigatingTarget !== "/map"
+                ? "opacity-60 pointer-events-none"
+                : ""
+            } ${navigatingTarget === "/map" ? "bg-white/15 text-white pointer-events-none" : ""}`}
           >
-            <MapPin className="size-4 stroke-[1.5] text-neutral-200 group-hover:text-white transition-colors flex-shrink-0" aria-hidden="true" />
+            <MapPin
+              className="size-4 stroke-[1.5] text-neutral-200 group-hover:text-white transition-colors flex-shrink-0"
+              aria-hidden="true"
+            />
             <span className="whitespace-nowrap">Map</span>
-            {navigatingTarget === '/map' && (
-              <Loader2 className="size-3.5 animate-spin text-white" aria-hidden="true" />
+            {navigatingTarget === "/map" && (
+              <Loader2
+                className="size-3.5 animate-spin text-white"
+                aria-hidden="true"
+              />
             )}
           </Link>
 
@@ -335,7 +391,7 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
         <div
           className="fixed top-0 inset-x-0 z-30 flex justify-center pointer-events-none animate-in fade-in duration-300"
           style={{
-            paddingTop: 'max(1.25rem, env(safe-area-inset-top, 1.25rem))',
+            paddingTop: "max(1.25rem, env(safe-area-inset-top, 1.25rem))",
           }}
         >
           <button
@@ -354,5 +410,5 @@ export function LandingClient({ initialPhotos, initialTotal }: LandingClientProp
         </div>
       )}
     </main>
-  )
+  );
 }

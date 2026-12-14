@@ -66,19 +66,19 @@ pnpm db:migrate
 
 Go to **Project Settings → Environment Variables** and add:
 
-| Variable | Value | Environment |
-|---|---|---|
-| `DATABASE_URL` | `postgresql://...neon.tech/...?sslmode=require` | Production, Preview |
-| `JWT_SECRET` | (run `openssl rand -base64 32` to generate) | Production, Preview |
-| `ADMIN` | Your admin username | Production, Preview |
-| `PASSWORD` | Your admin password (strong!) | Production, Preview |
-| `TITLE` | `NayPict` (or your site name) | Production, Preview |
-| `APP_URL` | `https://your-app.vercel.app` | Production, Preview |
-| `R2_ACCOUNT_ID` | Your Cloudflare Account ID | Production, Preview |
-| `R2_ACCESS_KEY_ID` | R2 API Access Key | Production, Preview |
-| `R2_SECRET_ACCESS_KEY` | R2 API Secret Key | Production, Preview |
-| `R2_BUCKET_NAME` | Your R2 bucket name | Production, Preview |
-| `R2_MEDIA_GATEWAY_URL` | Your deployed derivative-only Worker URL | Production, Preview |
+| Variable               | Value                                                                               | Environment         |
+| ---------------------- | ----------------------------------------------------------------------------------- | ------------------- |
+| `DATABASE_URL`         | `postgresql://...neon.tech/...?sslmode=require`                                     | Production, Preview |
+| `JWT_SECRET`           | (run `openssl rand -base64 32` to generate)                                         | Production, Preview |
+| `ADMIN`                | Your admin username                                                                 | Production, Preview |
+| `PASSWORD`             | Your admin password (strong!)                                                       | Production, Preview |
+| `TITLE`                | `NayPict` (or your site name)                                                       | Production, Preview |
+| `APP_URL`              | `https://your-app.vercel.app`                                                       | Production, Preview |
+| `R2_ACCOUNT_ID`        | Your Cloudflare Account ID                                                          | Production, Preview |
+| `R2_ACCESS_KEY_ID`     | R2 API Access Key                                                                   | Production, Preview |
+| `R2_SECRET_ACCESS_KEY` | R2 API Secret Key                                                                   | Production, Preview |
+| `R2_BUCKET_NAME`       | Your R2 bucket name                                                                 | Production, Preview |
+| `R2_MEDIA_GATEWAY_URL` | Your deployed derivative-only Worker URL                                            | Production, Preview |
 | `CSP_EXTERNAL_ORIGINS` | Optional comma-separated HTTPS origins required by custom browser storage endpoints | Production, Preview |
 
 > **⚠️ NEVER** commit real credentials to `.env` or source code.
@@ -151,17 +151,20 @@ No local filesystem. No SQLite. 100% serverless-compatible.
 ## Troubleshooting
 
 ### Admin Login Still Failing?
+
 1. Verify `JWT_SECRET` is set in Vercel env vars
 2. Verify `ADMIN` and `PASSWORD` are set
 3. Check Vercel function logs for `[INIT]` messages
 4. Ensure `DATABASE_URL` connects to Neon (test with `pnpm db:migrate`)
 
 ### Photos Not Uploading?
+
 1. Verify R2 credentials in Vercel env vars
 2. Verify the Storage record is configured in the app
 3. Verify `R2_MEDIA_GATEWAY_URL` and the Worker's `APP_URL` match the application origin exactly
 4. Verify the Worker `MEDIA_BUCKET` binding targets the private R2 bucket
 
 ### Database Connection Errors?
+
 1. Ensure `DATABASE_URL` includes `?sslmode=require`
 2. Verify the Neon database is not paused (free tier pauses after inactivity)

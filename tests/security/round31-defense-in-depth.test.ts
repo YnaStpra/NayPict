@@ -210,7 +210,7 @@ describe('Round 31 Defense-in-Depth Hardening Suite', () => {
       assert.ok(adminAuthSrc.includes('getLoginInfo'));
 
       const proxySrc = fs.readFileSync(path.join(process.cwd(), 'src/proxy.ts'), 'utf8');
-      assert.ok(proxySrc.includes("'no-store, private, max-age=0'"));
+      assert.ok(proxySrc.includes('"no-store, private, max-age=0"'));
     });
   });
 });
