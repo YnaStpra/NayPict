@@ -63,6 +63,9 @@ jobs:
       - name: TypeScript Type Check
         run: npx tsc --noEmit
 
-      - name: Code Quality & Linting
+      - name: Lint Security-Critical Changes
+        run: pnpm lint:security
+
+      - name: Full Repository Lint
         run: pnpm run lint
         continue-on-error: true

@@ -105,6 +105,9 @@ describe('Defense-in-Depth Hardening Round 35 Suite', () => {
       assert.equal(weak.duplicates.length, 1);
       assert.deepEqual(weak.duplicates[0], ['JWT_SECRET', 'TOTP_ENCRYPTION_KEY']);
 
+      const placeholders = auditSecretHygiene({ JWT_SECRET: 'change-me' });
+      assert.deepEqual(placeholders.weak, ['JWT_SECRET']);
+
       const strong = auditSecretHygiene({
         JWT_SECRET: 'jwt-production-secret-key-32-chars-min',
         TOTP_ENCRYPTION_KEY: 'totp-production-secret-key-32-chars-min',
@@ -113,6 +116,7 @@ describe('Defense-in-Depth Hardening Round 35 Suite', () => {
       });
       assert.equal(strong.tooShort.length, 0);
       assert.equal(strong.duplicates.length, 0);
+      assert.equal(strong.weak.length, 0);
       assert.equal(strong.warnings.length, 0);
     });
   });

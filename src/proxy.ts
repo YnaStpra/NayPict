@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { TOKEN_COOKIE_NAME } from '@/server/const/global';
 import { getLoginInfo } from '@/lib/cookie';
 import { UserTypeEnum } from '@/server/enums/user-enum';
 import { type AuthInfo } from '@/server/entity/vo/auth';
 import { sessionService } from '@/server/service/session-service';
+import { createContentSecurityPolicy } from '@/server/security/content-security-policy';
 
 // This module proxy page routing, Jump to login page when not logged in.
 
@@ -110,6 +112,27 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
+  const nonce = randomBytes(16).toString('base64');
+  const mediaGatewayUrl = process.env.NEXT_PUBLIC_MEDIA_GATEWAY_URL || process.env.R2_MEDIA_GATEWAY_URL;
+  const externalOrigins = (process.env.CSP_EXTERNAL_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const contentSecurityPolicy = createContentSecurityPolicy({
+    nonce,
+    mediaGatewayUrl,
+    externalOrigins,
+    isDevelopment: process.env.NODE_ENV !== 'production',
+  });
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', contentSecurityPolicy);
+  const continueWithCspReport = () => {
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set('Content-Security-Policy-Report-Only', contentSecurityPolicy);
+    return response;
+  };
+
   const cookie = req.headers.get('cookie');
   let userId: string | null = null;
   let uuid: string | null = null;
@@ -129,7 +152,7 @@ export async function proxy(req: NextRequest) {
       const hasTokenCookie = Boolean(
         cookie && (cookie.includes(TOKEN_COOKIE_NAME) || cookie.includes('token'))
       );
-      return hasTokenCookie ? clearLoginCookies(NextResponse.next()) : NextResponse.next();
+      return hasTokenCookie ? clearLoginCookies(continueWithCspReport()) : continueWithCspReport();
     }
 
     return safeLoginRedirect(req);
@@ -146,7 +169,7 @@ export async function proxy(req: NextRequest) {
 
     if (!authInfo && isPublic && !resolved.userDisabled) {
       void sessionService.resolveValidatedSession(userId, uuid, tokenVersion).catch(() => {});
-      return NextResponse.next();
+      return continueWithCspReport();
     }
   } catch (err) {
     console.error('Proxy session resolution error:', err);
@@ -165,17 +188,22 @@ export async function proxy(req: NextRequest) {
       const notFoundUrl = req.nextUrl.clone();
       notFoundUrl.pathname = '/_not-found';
 
-      return NextResponse.rewrite(notFoundUrl, { status: 404 });
+      const response = NextResponse.rewrite(notFoundUrl, {
+        request: { headers: requestHeaders },
+        status: 404,
+      });
+      response.headers.set('Content-Security-Policy-Report-Only', contentSecurityPolicy);
+      return response;
     }
 
-    const res = NextResponse.next();
+    const res = continueWithCspReport();
     res.headers.set('Cache-Control', 'no-store, private, max-age=0');
     res.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     res.headers.set('X-Frame-Options', 'DENY');
     return res;
   }
 
-  return NextResponse.next();
+  return continueWithCspReport();
 }
 
 export const config = {

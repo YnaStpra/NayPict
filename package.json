@@ -15,6 +15,7 @@
     "baseline-browser-mapping": ">=2.11.0"
   },
   "scripts": {
+    "lint:security": "eslint src/proxy.ts src/instrumentation.ts src/server/security/content-security-policy.ts src/server/security/media-cache-policy.ts src/server/lib/secret-hygiene.ts tests/security/content-security-policy.test.ts tests/security/api-media-boundaries.test.ts tests/security/defense-in-depth-round35.test.ts && eslint src/server/hono/media.ts --rule '@typescript-eslint/no-explicit-any: off'",
     "dev": "next dev",
     "build": "next build && node scripts/precompress.mjs",
     "start": "next start",
@@ -22,7 +23,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "test:security": "tsx --test tests/security/*.test.ts",
-    "audit:check": "pnpm audit --prod --audit-level=critical",
+    "audit:check": "pnpm audit --prod --audit-level=high",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:production": "cross-env TEST_BASE_URL=https://naypict.vercel.app playwright test",

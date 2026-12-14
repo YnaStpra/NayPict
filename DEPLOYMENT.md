@@ -79,10 +79,15 @@ Go to **Project Settings → Environment Variables** and add:
 | `R2_SECRET_ACCESS_KEY` | R2 API Secret Key | Production, Preview |
 | `R2_BUCKET_NAME` | Your R2 bucket name | Production, Preview |
 | `R2_MEDIA_GATEWAY_URL` | Your deployed derivative-only Worker URL | Production, Preview |
+| `CSP_EXTERNAL_ORIGINS` | Optional comma-separated HTTPS origins required by custom browser storage endpoints | Production, Preview |
 
 > **⚠️ NEVER** commit real credentials to `.env` or source code.
 >
 > **⚠️ Do not define `R2_PUBLIC_URL`.** Production startup rejects this legacy variable because a native public bucket bypasses original-file authorization.
+>
+> Only add origins that the application actually uses. A stricter nonce-based CSP is initially sent in report-only mode so browser reports can reveal missing dependencies before enforcement is tightened.
+>
+> Use distinct random secrets and credentials for Production and Preview, isolate Preview from the production database and bucket, and scope the R2 API token to this bucket with only the required object read/write permissions. Rotate credentials after suspected exposure and on a documented schedule.
 
 ---
 

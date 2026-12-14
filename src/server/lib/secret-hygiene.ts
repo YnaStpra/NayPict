@@ -9,6 +9,7 @@ const SECRET_ENV_KEYS = [
 export interface SecretHygieneReport {
   tooShort: string[];
   duplicates: Array<[string, string]>;
+  weak: string[];
   warnings: string[];
 }
 
@@ -19,6 +20,7 @@ export function auditSecretHygiene(
 ): SecretHygieneReport {
   const tooShort: string[] = [];
   const duplicates: Array<[string, string]> = [];
+  const weak: string[] = [];
   const warnings: string[] = [];
   const seen = new Map<string, string>();
 
@@ -31,6 +33,11 @@ export function auditSecretHygiene(
       warnings.push(`[SECURITY WARNING] ${key} is shorter than ${minLength} characters.`);
     }
 
+    if (/^(?:change[-_ ]?me|replace[-_ ]?me|your[-_ ].*|example(?:[-_ ].*)?|default(?:[-_ ].*)?|password(?:[-_ ].*)?|secret(?:[-_ ].*)?|test(?:[-_ ].*)?|development(?:[-_ ].*)?)$/i.test(val)) {
+      weak.push(key);
+      warnings.push(`[SECURITY WARNING] ${key} appears to contain a placeholder or default secret.`);
+    }
+
     const existingKey = seen.get(val);
     if (existingKey) {
       duplicates.push([existingKey, key]);
@@ -40,5 +47,5 @@ export function auditSecretHygiene(
     }
   }
 
-  return { tooShort, duplicates, warnings };
+  return { tooShort, duplicates, weak, warnings };
 }
