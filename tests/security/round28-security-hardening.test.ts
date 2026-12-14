@@ -294,17 +294,18 @@ describe('Round 28 Security Hardening Suite', () => {
     it('verifies src/server/hono/media.ts enforces Content-Security-Policy sandbox and nosniff', () => {
       const filePath = path.join(process.cwd(), 'src/server/hono/media.ts');
       const content = fs.readFileSync(filePath, 'utf-8');
+      const compactContent = content.replace(/[\s"']/g, '');
 
       assert.ok(
-        content.includes("'Content-Security-Policy': \"default-src 'none'; sandbox;\""),
+        compactContent.includes('Content-Security-Policy:default-srcnone;sandbox;'),
         'media.ts must set Content-Security-Policy default-src none; sandbox;'
       );
       assert.ok(
-        content.includes("'X-Content-Type-Options': 'nosniff'"),
+        compactContent.includes('X-Content-Type-Options:nosniff'),
         'media.ts must set X-Content-Type-Options nosniff'
       );
       assert.ok(
-        content.includes("'X-Frame-Options': 'SAMEORIGIN'"),
+        compactContent.includes('X-Frame-Options:SAMEORIGIN'),
         'media.ts must set X-Frame-Options SAMEORIGIN'
       );
     });

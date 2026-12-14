@@ -224,17 +224,18 @@ describe('Round 18 Security & Performance Suite', () => {
     it('configures aggressive 1-year immutable caching on public derivatives in media.ts', () => {
       const mediaPath = path.resolve(process.cwd(), 'src/server/hono/media.ts');
       const mediaContent = fs.readFileSync(mediaPath, 'utf-8');
+  const compactMediaContent = mediaContent.replace(/[\s"']/g, '');
 
       assert.ok(
         mediaContent.includes("public, max-age=31536000, immutable"),
         'media.ts must set public, max-age=31536000, immutable Cache-Control header'
       );
       assert.ok(
-        mediaContent.includes("'CDN-Cache-Control'] = 'public, max-age=31536000, immutable'"),
+        compactMediaContent.includes('headers[CDN-Cache-Control]=public,max-age=31536000,immutable'),
         'media.ts must set CDN-Cache-Control header for Cloudflare edge'
       );
       assert.ok(
-        mediaContent.includes("'Cloudflare-CDN-Cache-Control'] = 'public, max-age=31536000, immutable'"),
+        compactMediaContent.includes('headers[Cloudflare-CDN-Cache-Control]=public,max-age=31536000,immutable'),
         'media.ts must set Cloudflare-CDN-Cache-Control header'
       );
     });

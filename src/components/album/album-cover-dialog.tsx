@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { CheckIcon, ImageIcon, RefreshCwIcon, StarIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -41,37 +41,26 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  // Bumped on every load and on close so late responses from a previous album or session are ignored
-  const requestIdRef = useRef(0)
-
   const loadCandidates = useCallback(() => {
     if (!album) return
-    const requestId = ++requestIdRef.current
     setLoading(true)
     setLoadError(null)
     albumGetCoverCandidates(album.albumId)
-      .then((data) => {
-        if (requestId === requestIdRef.current) setCandidates(data)
-      })
+      .then((data) => setCandidates(data))
       .catch((err: unknown) => {
-        if (requestId !== requestIdRef.current) return
         const msg = (err as Error)?.message || "Failed to load album media"
         setLoadError(msg)
         toast.error(msg)
       })
-      .finally(() => {
-        if (requestId === requestIdRef.current) setLoading(false)
-      })
+      .finally(() => setLoading(false))
   }, [album])
 
   useEffect(() => {
     if (open && album) {
       loadCandidates()
     } else if (!open) {
-      requestIdRef.current++
       setCandidates([])
       setLoadError(null)
-      setLoading(false)
     }
   }, [open, album, loadCandidates])
 
@@ -220,11 +209,10 @@ export function AlbumCoverDialog({ open, album, onOpenChange, onSuccess }: Album
                         disabled={saving}
                         aria-label={`Set ${photo.name} as cover`}
                         aria-pressed={isCurrent}
-                        className={`group relative aspect-square overflow-hidden rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
-                          isCurrent
-                            ? "ring-2 ring-primary ring-offset-2 ring-offset-background border-primary shadow-md"
-                            : "hover:border-foreground/40 hover:shadow-sm"
-                        }`}
+                        className={`group relative aspect-square overflow-hidden rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${isCurrent
+                          ? "ring-2 ring-primary ring-offset-2 ring-offset-background border-primary shadow-md"
+                          : "hover:border-foreground/40 hover:shadow-sm"
+                          }`}
                         onClick={() => handleSetManualCover(photo.photoId)}
                       >
                         <img

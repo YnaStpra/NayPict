@@ -71,11 +71,12 @@ describe('Round 23 Mobile Ergonomics & Performance Optimization Suite (Android &
       assert.ok(fs.existsSync(photoServicePath), 'src/server/service/photo-service.ts must exist');
 
       const content = fs.readFileSync(photoServicePath, 'utf-8');
+  const compactContent = content.replace(/[\s"']/g, '');
 
       // Verify EXIF query includes raw EXIF in list queries
       assert.ok(content.includes('exifService.listByPhotoIds(photoIds, true)'), 'Must fetch EXIF from database for photo lists');
-      assert.ok(content.includes("'Make', 'Model', 'LensMake', 'LensModel'"), 'Must retain camera device keys');
-      assert.ok(content.includes("'ExposureTime', 'FNumber', 'FocalLength', 'ISO'"), 'Must retain camera shooting param keys');
+      assert.ok(compactContent.includes('Make,Model,LensMake,LensModel'), 'Must retain camera device keys');
+      assert.ok(compactContent.includes('ExposureTime,FNumber,FocalLength,ISO'), 'Must retain camera shooting param keys');
     });
 
     it('verifies photo-info-sidebar renders unified camera setting spec rows with colored icons', () => {

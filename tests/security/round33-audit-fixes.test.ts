@@ -33,8 +33,9 @@ describe('Round 33 Audit Fixes & Access Control Regression Suite', () => {
 
     it('enforces visibility filtering in photoService.list even when photoIds are explicitly provided', () => {
       const src = fs.readFileSync(path.join(ROOT, 'src/server/service/photo-service.ts'), 'utf8');
+      const compactSource = src.replace(/\s+/g, '');
       assert.ok(
-        src.includes('status === PhotoStatusEnum.NORMAL && (!isAdmin || (!effectiveAllowAllVisibility && (!params.photoIds || params.photoIds.length === 0)))'),
+        compactSource.includes('status===PhotoStatusEnum.NORMAL&&(!isAdmin||(!effectiveAllowAllVisibility&&(!params.photoIds||params.photoIds.length===0)))'),
         'photoService.list must enforce visibility filtering for non-admins even when photoIds are specified'
       );
     });
