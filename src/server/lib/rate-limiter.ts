@@ -12,6 +12,8 @@ export interface RateLimitConfig {
   limit: number
   /** Duration of the sliding window in milliseconds */
   windowMs: number
+  /** Maximum distinct keys retained in local in-memory fallback (prevents OOM under key floods) */
+  maxLocalKeys?: number
 }
 
 export interface RateLimitResult {
@@ -25,6 +27,7 @@ export class DistributedRateLimiter {
   public readonly name: string
   public readonly limit: number
   public readonly windowMs: number
+  private readonly maxLocalKeys: number
   private readonly localStore = new Map<string, number[]>()
   private lastCleanup = Date.now()
 
@@ -32,6 +35,7 @@ export class DistributedRateLimiter {
     this.name = config.name || 'default'
     this.limit = config.limit
     this.windowMs = config.windowMs
+    this.maxLocalKeys = Math.max(100, config.maxLocalKeys ?? 10_000)
   }
 
   // Check and consume one or more request slots in the distributed sliding window.
@@ -212,6 +216,15 @@ export class DistributedRateLimiter {
     let timestamps = this.localStore.get(key) || []
     timestamps = timestamps.filter((ts) => ts > windowStart)
 
+    if (!this.localStore.has(key) && this.localStore.size >= this.maxLocalKeys) {
+      this.cleanupStaleEntries(true)
+      while (this.localStore.size >= this.maxLocalKeys) {
+        const oldestKey = this.localStore.keys().next().value
+        if (oldestKey === undefined) break
+        this.localStore.delete(oldestKey)
+      }
+    }
+
     const total = timestamps.length
     const oldest = timestamps[0] || now
     const resetMs = Math.max(0, oldest + this.windowMs - now)
@@ -259,9 +272,9 @@ export class DistributedRateLimiter {
   }
 
   // Periodic cleanup of expired local keys
-  private cleanupStaleEntries(): void {
+  private cleanupStaleEntries(force = false): void {
     const now = Date.now()
-    if (now - this.lastCleanup < 60_000) {
+    if (!force && now - this.lastCleanup < 60_000) {
       return
     }
     this.lastCleanup = now

@@ -74,7 +74,7 @@ const nextConfig: NextConfig = {
       // Disable browser features not required by this app, while allowing geolocation for self (maps & analytics)
       {
         key: 'Permissions-Policy',
-        value: 'camera=(), microphone=(), geolocation=(self), interest-cohort=(), browsing-topics=(), payment=(), usb=(), accelerometer=(), autoplay=(), display-capture=(), encrypted-media=(), gyroscope=(), magnetometer=(), midi=(), serial=()',
+        value: 'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), accelerometer=(), autoplay=(), display-capture=(), encrypted-media=(), gyroscope=(), magnetometer=(), midi=(), serial=()',
       },
       // Advertise external Chromium Speculation Rules without inline dangerouslySetInnerHTML scripts
       { key: 'Speculation-Rules', value: '"/scripts/speculation-rules.json"' },
