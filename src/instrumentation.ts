@@ -13,6 +13,12 @@ export async function register() {
       console.error(`\n==================================================================\n${errorMsg}\n==================================================================\n`);
       throw new Error(errorMsg);
     }
+
+    const { auditSecretHygiene } = await import('@/server/lib/secret-hygiene');
+    const hygiene = auditSecretHygiene(process.env);
+    for (const warning of hygiene.warnings) {
+      console.warn(warning);
+    }
   } else if (!jwtSecret) {
     console.warn('[SECURITY WARNING] JWT_SECRET environment variable is not configured. Authentication will fail until JWT_SECRET is set in .env.');
   }
