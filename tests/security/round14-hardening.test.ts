@@ -92,8 +92,9 @@ describe('Round 14 Security Hardening Suite', () => {
 
     it('never leaks archived/deleted media to CDN or gateway redirects in media.ts', () => {
       const mediaSource = fs.readFileSync(path.join(process.cwd(), 'src/server/hono/media.ts'), 'utf-8');
-      assert.ok(mediaSource.includes('isRestrictedMedia'));
-      assert.ok(mediaSource.includes('!isRestrictedMedia && (!isOriginal || isVideo)'));
+      const policySource = fs.readFileSync(path.join(process.cwd(), 'src/server/security/media-cache-policy.ts'), 'utf-8');
+      assert.ok(mediaSource.includes('isMediaCacheable(mediaCacheInput)'));
+      assert.ok(policySource.includes('!isMediaRestricted(input) && (input.fileType !== FileTypeEnum.ORIGINAL || input.isVideo)'));
       assert.ok(mediaSource.includes("'private, no-store'"));
       assert.ok(mediaSource.includes("headers['CDN-Cache-Control'] = 'no-store'"));
     });

@@ -26,6 +26,7 @@ import { settingService } from '@/server/service/setting-service';
 import { SettingHideGpsEnum } from '@/server/enums/setting-enum';
 import { isSupportedGpsSanitizationBuffer, stripGpsFromImageBuffer, stripGpsFromOriginalDownload } from '@/server/lib/exif-privacy';
 import { verifySignedDownloadToken } from '@/server/lib/download-token';
+import { isMediaCacheable } from '@/server/security/media-cache-policy';
 import type { HonoEnv } from './type';
 
 export { invalidateMediaFileCache };
@@ -225,15 +226,15 @@ media.get('*', async (c: Context, next: Next) => {
     }
   }
 
-  const isRestrictedMedia =
-    photoFile.status === PhotoStatusEnum.DELETE ||
-    photoFile.visibility === PhotoVisibilityEnum.ARCHIVED ||
-    inArchivedAlbum ||
-    (photoFile.visibility === PhotoVisibilityEnum.ALBUM_ONLY && !hasActiveAlbum);
-
-  const isOriginal = photoFile.type === FileTypeEnum.ORIGINAL;
-  // Derivatives and public gallery videos are safe to cache on global CDN edge ONLY when publicly accessible
-  const isCacheable = !isRestrictedMedia && (!isOriginal || isVideo);
+  const mediaCacheInput = {
+    status: photoFile.status,
+    visibility: photoFile.visibility,
+    inArchivedAlbum,
+    hasActiveAlbum,
+    fileType: photoFile.type,
+    isVideo,
+  };
+  const isCacheable = isMediaCacheable(mediaCacheInput);
 
   // Offload public derivatives and videos to Cloudflare Worker Media Gateway if configured, unless direct streaming is requested.
   // Returning an instant 307 redirect reduces Vercel serverless execution to ~5ms and consumes 0 bytes of Fast Origin Transfer.

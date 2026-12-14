@@ -19,6 +19,14 @@ export async function register() {
     for (const warning of hygiene.warnings) {
       console.warn(warning);
     }
+    if (hygiene.tooShort.length || hygiene.duplicates.length || hygiene.weak.length) {
+      const invalidKeys = new Set([
+        ...hygiene.tooShort,
+        ...hygiene.weak,
+        ...hygiene.duplicates.flat(),
+      ]);
+      throw new Error(`[SECURITY] Refusing startup: configure unique, non-placeholder secrets of at least 32 characters (${[...invalidKeys].join(', ')}).`);
+    }
   } else if (!jwtSecret) {
     console.warn('[SECURITY WARNING] JWT_SECRET environment variable is not configured. Authentication will fail until JWT_SECRET is set in .env.');
   }
