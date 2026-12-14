@@ -55,15 +55,26 @@ function applyPublicCacheHeaders(c: Context, userId?: string) {
   }
 }
 
+// Enforce a rate limiter on an API route and return a 429 response with Retry-After when exceeded.
+async function enforceRateLimit(
+  c: Context,
+  limiter: { consume: (key: string) => Promise<{ allowed: boolean; resetMs: number }> },
+  key: string,
+  message: string
+) {
+  const rateLimit = await limiter.consume(key);
+  if (!rateLimit.allowed) {
+    c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
+    return c.json(result.fail(message, 429), 429);
+  }
+  return null;
+}
+
 export function registerPhotoApi(app: Hono<HonoEnv>) {
   // Generate presigned PUT URL for direct-to-storage upload (S3 / Cloudflare R2).
   app.post('/photo/presignedUploadUrl', async (c: Context) => {
-    const clientIp = getClientIp(c);
-    const rateLimit = await uploadRateLimiter.consume(clientIp);
-    if (!rateLimit.allowed) {
-      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
-      return c.json(result.fail('Upload rate limit exceeded. Please try again later.', 429), 429);
-    }
+    const limited = await enforceRateLimit(c, uploadRateLimiter, getClientIp(c), 'Upload rate limit exceeded. Please try again later.');
+    if (limited) return limited;
 
     const body = await c.req.json<{ filename: string; fileType: string; storageId?: string }>();
     const data = await photoService.getPresignedUploadUrl(body, getUserId());
@@ -72,12 +83,8 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
   // Generate presigned PUT URLs for direct-to-storage photo upload (original, preview, thumbnail).
   app.post('/photo/presignedPhotoUploadUrls', async (c: Context) => {
-    const clientIp = getClientIp(c);
-    const rateLimit = await uploadRateLimiter.consume(clientIp);
-    if (!rateLimit.allowed) {
-      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
-      return c.json(result.fail('Upload rate limit exceeded. Please try again later.', 429), 429);
-    }
+    const limited = await enforceRateLimit(c, uploadRateLimiter, getClientIp(c), 'Upload rate limit exceeded. Please try again later.');
+    if (limited) return limited;
 
     const body = await c.req.json<PhotoPresignedPhotoUploadUrlsBo>();
     const data = await photoService.getPresignedPhotoUploadUrls(body, getUserId());
@@ -86,12 +93,8 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
   // Initiate direct S3 / Cloudflare R2 multipart upload session for large video files.
   app.post('/photo/multipart/initiate', async (c: Context) => {
-    const clientIp = getClientIp(c);
-    const rateLimit = await uploadRateLimiter.consume(clientIp);
-    if (!rateLimit.allowed) {
-      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
-      return c.json(result.fail('Upload rate limit exceeded. Please try again later.', 429), 429);
-    }
+    const limited = await enforceRateLimit(c, uploadRateLimiter, getClientIp(c), 'Upload rate limit exceeded. Please try again later.');
+    if (limited) return limited;
 
     const body = await c.req.json<PhotoMultipartInitiateBo>();
     const data = await photoService.initiateMultipartUpload(body, getUserId());
@@ -100,34 +103,50 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
   // Generate presigned PUT URL for a specific part chunk in multipart upload.
   app.post('/photo/multipart/partUrl', async (c: Context) => {
+    const userId = getUserId();
+    const limited = await enforceRateLimit(c, photoListRateLimiter, userId || getClientIp(c), 'Upload part rate limit exceeded. Please try again later.');
+    if (limited) return limited;
+
     const body = await c.req.json<PhotoMultipartPartUrlBo>();
-    const data = await photoService.getMultipartPartUrl(body, getUserId());
+    const data = await photoService.getMultipartPartUrl(body, userId);
     return c.json(result.ok(data));
   });
 
   // Complete an S3 / Cloudflare R2 multipart upload session.
   app.post('/photo/multipart/complete', async (c: Context) => {
+    const userId = getUserId();
+    const limited = await enforceRateLimit(c, uploadRateLimiter, userId || getClientIp(c), 'Upload rate limit exceeded. Please try again later.');
+    if (limited) return limited;
+
     const body = await c.req.json<PhotoMultipartCompleteBo>();
-    const data = await photoService.completeMultipartUpload(body, getUserId());
+    const data = await photoService.completeMultipartUpload(body, userId);
     return c.json(result.ok(data));
   });
 
   // Abort an S3 / Cloudflare R2 multipart upload session.
   app.post('/photo/multipart/abort', async (c: Context) => {
+    const userId = getUserId();
+    const limited = await enforceRateLimit(c, uploadRateLimiter, userId || getClientIp(c), 'Upload rate limit exceeded. Please try again later.');
+    if (limited) return limited;
+
     const body = await c.req.json<PhotoMultipartAbortBo>();
-    const data = await photoService.abortMultipartUpload(body, getUserId());
+    const data = await photoService.abortMultipartUpload(body, userId);
     return c.json(result.ok(data));
   });
 
   // Batch edit photo metadata (visibility, allowDownload, takenTime, GPS location).
   app.post('/photo/batchEdit', async (c: Context) => {
-    const body = await c.req.json<PhotoBatchEditBo>();
     const userId = getUserId();
+    const clientIp = getClientIp(c);
+    const limited = await enforceRateLimit(c, uploadRateLimiter, userId || clientIp, 'Rate limit exceeded. Please try again later.');
+    if (limited) return limited;
+
+    const body = await c.req.json<PhotoBatchEditBo>();
     await photoService.batchEdit(body, userId);
     logSecurityAudit({
       action: 'PHOTO_BATCH_EDIT',
       userId,
-      clientIp: getClientIp(c),
+      clientIp,
       details: { count: body.photoIds?.length, visibility: body.visibility, allowDownload: body.allowDownload },
     });
     return c.json(result.ok());
@@ -135,14 +154,18 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
   // Streaming batch edit photo metadata with real-time SSE progress events.
   app.post('/photo/batchEdit/stream', async (c: Context) => {
-    const { streamSSE } = await import('hono/streaming');
     const userId = getUserId();
+    const clientIp = getClientIp(c);
+    const limited = await enforceRateLimit(c, uploadRateLimiter, userId || clientIp, 'Rate limit exceeded. Please try again later.');
+    if (limited) return limited;
+
+    const { streamSSE } = await import('hono/streaming');
     const body = await c.req.json<PhotoBatchEditBo>();
 
     logSecurityAudit({
       action: 'PHOTO_BATCH_EDIT_STREAM',
       userId,
-      clientIp: getClientIp(c),
+      clientIp,
       details: { count: body.photoIds?.length, visibility: body.visibility, allowDownload: body.allowDownload },
     });
 
@@ -162,13 +185,17 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
   // Set photo display scope / visibility (Both, Gallery Only, Album Only, Archived).
   app.post('/photo/setVisibility', async (c: Context) => {
-    const body = await c.req.json<PhotoSetVisibilityBo>();
     const userId = getUserId();
+    const clientIp = getClientIp(c);
+    const limited = await enforceRateLimit(c, uploadRateLimiter, userId || clientIp, 'Rate limit exceeded. Please try again later.');
+    if (limited) return limited;
+
+    const body = await c.req.json<PhotoSetVisibilityBo>();
     await photoService.setVisibility(body, userId);
     logSecurityAudit({
       action: 'PHOTO_SET_VISIBILITY',
       userId,
-      clientIp: getClientIp(c),
+      clientIp,
       details: { count: body.photoIds?.length, visibility: body.visibility },
     });
     return c.json(result.ok());
