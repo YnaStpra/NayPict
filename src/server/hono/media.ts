@@ -283,7 +283,9 @@ media.get("*", async (c: Context, next: Next) => {
       manifest &&
       (!photoFile.checksum ||
         stored.size !== photoFile.size ||
-        (photoFile.integrityManifest && metadataManifest && photoFile.integrityManifest !== metadataManifest) ||
+        (photoFile.integrityManifest &&
+          metadataManifest &&
+          photoFile.integrityManifest !== metadataManifest) ||
         !verifyObjectIntegrityManifest({
           key: photoFile.key,
           checksum: photoFile.checksum,
@@ -299,7 +301,11 @@ media.get("*", async (c: Context, next: Next) => {
         details: { key: photoFile.key },
       });
       return c.json(
-        { code: 502, error: "OBJECT_INTEGRITY_FAILED", message: "Media integrity verification failed." },
+        {
+          code: 502,
+          error: "OBJECT_INTEGRITY_FAILED",
+          message: "Media integrity verification failed.",
+        },
         502,
         { "Cache-Control": "no-store, private" },
       );

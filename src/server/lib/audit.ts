@@ -1,8 +1,8 @@
-import { and, desc, eq, ilike, lt } from 'drizzle-orm';
-import { cache } from '@/server/infra/cache';
-import { orm, readOrm } from '@/server/infra/db';
-import { securityAuditTab } from '@/server/entity/security-audit';
-import { getRequestCorrelationId } from '@/server/lib/request-correlation';
+import { and, desc, eq, ilike, lt } from "drizzle-orm";
+import { cache } from "@/server/infra/cache";
+import { orm, readOrm } from "@/server/infra/db";
+import { securityAuditTab } from "@/server/entity/security-audit";
+import { getRequestCorrelationId } from "@/server/lib/request-correlation";
 
 // This module provides structured security audit logging with durable PostgreSQL append-only persistence and in-memory fallback.
 
@@ -23,52 +23,53 @@ export interface SecurityAuditRecord {
   clientIp: string;
   targetId?: string;
   requestId?: string;
-  severity: 'INFO' | 'WARNING' | 'CRITICAL';
+  severity: "INFO" | "WARNING" | "CRITICAL";
   details?: Record<string, unknown>;
 }
 
 // Sensitive keys pattern to redact automatically from audit logs
-const SENSITIVE_KEY_PATTERN = /(password|passwd|secret|token|auth|cookie|session|backupcode|privatekey|apikey|accesskey|credential|signature)/i;
+const SENSITIVE_KEY_PATTERN =
+  /(password|passwd|secret|token|auth|cookie|session|backupcode|privatekey|apikey|accesskey|credential|signature)/i;
 
-const AUDIT_CACHE_KEY = 'security_audit_logs_v1';
+const AUDIT_CACHE_KEY = "security_audit_logs_v1";
 const MAX_AUDIT_LOGS = 300;
 
 // In-memory sliding buffer for immediate zero-latency access across serverless executions
 let memoryAuditLogs: SecurityAuditRecord[] = [];
 
 // Determine event severity based on security impact
-function determineSeverity(action: string): 'INFO' | 'WARNING' | 'CRITICAL' {
+function determineSeverity(action: string): "INFO" | "WARNING" | "CRITICAL" {
   const act = action.toUpperCase();
   if (
-    act.includes('FAILED') ||
-    act.includes('LOCKOUT') ||
-    act.includes('DELETE') ||
-    act.includes('CLEAR') ||
-    act.includes('RESET') ||
-    act.includes('PURGE') ||
-    act.includes('BLOCKED')
+    act.includes("FAILED") ||
+    act.includes("LOCKOUT") ||
+    act.includes("DELETE") ||
+    act.includes("CLEAR") ||
+    act.includes("RESET") ||
+    act.includes("PURGE") ||
+    act.includes("BLOCKED")
   ) {
-    return 'CRITICAL';
+    return "CRITICAL";
   }
   if (
-    act.includes('SUDO') ||
-    act.includes('PASSWORD') ||
-    act.includes('STATUS') ||
-    act.includes('REVOKE') ||
-    act.includes('BACKUP') ||
-    act.includes('ANOMALY') ||
-    act.includes('NEW_DEVICE') ||
-    act.includes('PASSKEY')
+    act.includes("SUDO") ||
+    act.includes("PASSWORD") ||
+    act.includes("STATUS") ||
+    act.includes("REVOKE") ||
+    act.includes("BACKUP") ||
+    act.includes("ANOMALY") ||
+    act.includes("NEW_DEVICE") ||
+    act.includes("PASSKEY")
   ) {
-    return 'WARNING';
+    return "WARNING";
   }
-  return 'INFO';
+  return "INFO";
 }
 
 // Recursively redact sensitive authentication and credential values from log details.
 export function redactSensitiveDetails(obj: unknown, depth = 0): unknown {
   if (depth > 5 || obj == null) return obj;
-  if (typeof obj !== 'object') return obj;
+  if (typeof obj !== "object") return obj;
 
   if (Array.isArray(obj)) {
     return obj.map((item) => redactSensitiveDetails(item, depth + 1));
@@ -77,8 +78,8 @@ export function redactSensitiveDetails(obj: unknown, depth = 0): unknown {
   const redacted: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
     if (SENSITIVE_KEY_PATTERN.test(key)) {
-      redacted[key] = '***REDACTED***';
-    } else if (typeof value === 'object' && value !== null) {
+      redacted[key] = "***REDACTED***";
+    } else if (typeof value === "object" && value !== null) {
       redacted[key] = redactSensitiveDetails(value, depth + 1);
     } else {
       redacted[key] = value;
@@ -90,9 +91,9 @@ export function redactSensitiveDetails(obj: unknown, depth = 0): unknown {
 function isDbAuditPersistenceEnabled(): boolean {
   return Boolean(
     process.env.DATABASE_URL &&
-    process.env.NODE_ENV !== 'test' &&
-    !process.argv.includes('--test') &&
-    !process.execArgv.includes('--test')
+    process.env.NODE_ENV !== "test" &&
+    !process.argv.includes("--test") &&
+    !process.execArgv.includes("--test"),
   );
 }
 
@@ -108,8 +109,8 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       timestamp,
       action: entry.action,
-      userId: entry.userId || 'anonymous',
-      clientIp: entry.clientIp || 'unknown',
+      userId: entry.userId || "anonymous",
+      clientIp: entry.clientIp || "unknown",
       targetId: entry.targetId ?? undefined,
       requestId: entry.requestId || getRequestCorrelationId(),
       severity: determineSeverity(entry.action),
@@ -139,7 +140,10 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
         })
         .onConflictDoNothing()
         .catch((err) => {
-          console.warn('[SECURITY_AUDIT] Failed to persist audit record to PostgreSQL:', err instanceof Error ? err.message : String(err));
+          console.warn(
+            "[SECURITY_AUDIT] Failed to persist audit record to PostgreSQL:",
+            err instanceof Error ? err.message : String(err),
+          );
         });
     }
 
@@ -167,7 +171,7 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
     // 4. Emit structured stdout log
     console.info(`[SECURITY_AUDIT] ${JSON.stringify(record)}`);
   } catch (err) {
-    console.warn('[SECURITY_AUDIT] Failed to emit audit log:', err);
+    console.warn("[SECURITY_AUDIT] Failed to emit audit log:", err);
   }
 }
 
@@ -189,10 +193,17 @@ export async function getRecentAuditLogs(options?: {
     try {
       const conditions = [];
       if (options?.action?.trim()) {
-        conditions.push(ilike(securityAuditTab.action, `%${options.action.trim().toUpperCase()}%`));
+        conditions.push(
+          ilike(
+            securityAuditTab.action,
+            `%${options.action.trim().toUpperCase()}%`,
+          ),
+        );
       }
       if (options?.severity?.trim()) {
-        conditions.push(eq(securityAuditTab.severity, options.severity.trim().toUpperCase()));
+        conditions.push(
+          eq(securityAuditTab.severity, options.severity.trim().toUpperCase()),
+        );
       }
 
       const dbRows = await readOrm
@@ -219,7 +230,7 @@ export async function getRecentAuditLogs(options?: {
           clientIp: row.clientIp,
           targetId: row.targetId ?? undefined,
           requestId: row.requestId ?? undefined,
-          severity: (row.severity as SecurityAuditRecord['severity']) || 'INFO',
+          severity: (row.severity as SecurityAuditRecord["severity"]) || "INFO",
           details: parsedDetails,
         };
         if (!mergedMap.has(rec.id)) {
@@ -242,7 +253,7 @@ export async function getRecentAuditLogs(options?: {
   } catch {}
 
   let filtered = Array.from(mergedMap.values()).sort(
-    (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
+    (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp),
   );
 
   if (options?.action) {
@@ -262,17 +273,24 @@ export function clearMemoryAuditLogs(): void {
   memoryAuditLogs = [];
 }
 
-export async function purgeExpiredSecurityAuditLogs(retentionDays = Number(process.env.AUDIT_LOG_RETENTION_DAYS) || 90): Promise<number> {
+export async function purgeExpiredSecurityAuditLogs(
+  retentionDays = Number(process.env.AUDIT_LOG_RETENTION_DAYS) || 90,
+): Promise<number> {
   if (!isDbAuditPersistenceEnabled()) return 0;
-  const cutoff = new Date(Date.now() - Math.max(1, retentionDays) * 86400 * 1000).toISOString();
+  const cutoff = new Date(
+    Date.now() - Math.max(1, retentionDays) * 86400 * 1000,
+  ).toISOString();
   const result = await orm
     .delete(securityAuditTab)
     .where(lt(securityAuditTab.timestamp, cutoff))
     .returning({ id: securityAuditTab.id });
   if (result.length > 0) {
     logSecurityAudit({
-      action: 'AUDIT_LOG_RETENTION_PURGE',
-      details: { deletedCount: result.length, retentionDays: Math.max(1, retentionDays) },
+      action: "AUDIT_LOG_RETENTION_PURGE",
+      details: {
+        deletedCount: result.length,
+        retentionDays: Math.max(1, retentionDays),
+      },
     });
   }
   return result.length;

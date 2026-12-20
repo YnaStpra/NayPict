@@ -5,10 +5,10 @@ on:
     inputs:
       retain_days:
         required: false
-        default: '3'
+        default: "3"
       keep_minimum_runs:
         required: false
-        default: '5'
+        default: "5"
 
 jobs:
   cleanup:

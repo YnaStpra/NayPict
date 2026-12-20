@@ -96,4 +96,3 @@
   "webauthn.credentialNotFound": "The selected passkey could not be found.",
   "webauthn.tooManyCredentials": "You have reached the maximum number of registered passkeys (15)."
 }
-

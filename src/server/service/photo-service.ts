@@ -2196,12 +2196,19 @@ const photoService = {
         throw new BizError("photo.uploadFailed", 400);
       }
       if (headCheck.size !== undefined && headCheck.size !== size) {
-        await cleanupUnusedKeys([key, cleanVideoThumbKey], videoStorage.storageId).catch(() => {});
+        await cleanupUnusedKeys(
+          [key, cleanVideoThumbKey],
+          videoStorage.storageId,
+        ).catch(() => {});
         logSecurityAudit({
           action: "UPLOAD_QUARANTINE_BLOCKED",
           userId,
           targetId: key,
-          details: { reason: "size_mismatch", expectedSize: size, actualSize: headCheck.size },
+          details: {
+            reason: "size_mismatch",
+            expectedSize: size,
+            actualSize: headCheck.size,
+          },
         });
         throw new BizError("photo.uploadQuarantined", 400);
       }
@@ -2584,7 +2591,10 @@ const photoService = {
       requireEnabled: true,
     });
     const cleanupRejectedUpload = () =>
-      cleanupUnusedKeys([key, previewKey, thumbnailKey], photoStorage.storageId);
+      cleanupUnusedKeys(
+        [key, previewKey, thumbnailKey],
+        photoStorage.storageId,
+      );
 
     if (!validateImageDimensions(width, height)) {
       await cleanupRejectedUpload().catch(() => {});
@@ -2609,7 +2619,11 @@ const photoService = {
           action: "UPLOAD_QUARANTINE_BLOCKED",
           userId,
           targetId: key,
-          details: { reason: "size_mismatch", expectedSize: size, actualSize: headCheck.size },
+          details: {
+            reason: "size_mismatch",
+            expectedSize: size,
+            actualSize: headCheck.size,
+          },
         });
         throw new BizError("photo.uploadQuarantined", 400);
       }
@@ -4084,12 +4098,14 @@ const photoService = {
       detectedMime !== null && (detectedMime !== "image/webp" || isWebP);
 
     const declaredMime = (file.type || "").toLowerCase().split(";")[0].trim();
-    if (shouldQuarantineUpload({
-      magicValid: isValidMagic,
-      declaredMime,
-      detectedMime: detectedMime || "",
-      size: file.size,
-    })) {
+    if (
+      shouldQuarantineUpload({
+        magicValid: isValidMagic,
+        declaredMime,
+        detectedMime: detectedMime || "",
+        size: file.size,
+      })
+    ) {
       logSecurityAudit({
         action: "UPLOAD_QUARANTINE_BLOCKED",
         userId,
@@ -4118,7 +4134,11 @@ const photoService = {
       logSecurityAudit({
         action: "UPLOAD_QUARANTINE_BLOCKED",
         userId,
-        details: { size: file.size, detectedMime, reason: "polyglot_or_script_payload" },
+        details: {
+          size: file.size,
+          detectedMime,
+          reason: "polyglot_or_script_payload",
+        },
       });
       throw error;
     }

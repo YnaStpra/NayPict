@@ -1,39 +1,48 @@
-import type { Context } from 'hono';
-import { isIP } from 'node:net';
+import type { Context } from "hono";
+import { isIP } from "node:net";
 
 // This module resolves trusted client IP addresses with Cloudflare network verification.
 
 // Determine whether Cloudflare proxy headers can be trusted in the current deployment runtime.
 export function isCloudflareProxyTrusted(): boolean {
-  if (process.env.TRUST_CLOUDFLARE_HEADERS === 'false') {
+  if (process.env.TRUST_CLOUDFLARE_HEADERS === "false") {
     return false;
   }
-  if (process.env.TRUST_CLOUDFLARE_HEADERS === 'true' || Boolean(process.env.CF_PAGES)) {
+  if (
+    process.env.TRUST_CLOUDFLARE_HEADERS === "true" ||
+    Boolean(process.env.CF_PAGES)
+  ) {
     return true;
   }
-  if (process.env.VERCEL === '1') {
+  if (process.env.VERCEL === "1") {
     return true;
   }
   // Outside production (local dev / unit tests), trust CF headers only when generic proxy mode is off
-  return process.env.NODE_ENV !== 'production' && process.env.TRUST_PROXY_HEADERS !== 'true';
+  return (
+    process.env.NODE_ENV !== "production" &&
+    process.env.TRUST_PROXY_HEADERS !== "true"
+  );
 }
 
 // Extract the trusted client IP address prioritizing Cloudflare's validated cf-connecting-ip.
 export function getClientIp(c: Context): string {
   // 1. Cloudflare network-verified connecting IP (only trusted when Cloudflare edge provenance is enabled)
   if (isCloudflareProxyTrusted()) {
-    const cfRay = c.req.header('cf-ray')?.trim();
-    const cfConnectingIp = c.req.header('cf-connecting-ip')?.trim();
+    const cfRay = c.req.header("cf-ray")?.trim();
+    const cfConnectingIp = c.req.header("cf-connecting-ip")?.trim();
     if (cfRay && cfConnectingIp && isValidIp(cfConnectingIp)) {
       return cfConnectingIp;
     }
   }
 
   // 2. Vercel network-verified edge header (stripped and set exclusively by Vercel Edge infrastructure)
-  if (process.env.VERCEL === '1') {
-    const vercelForwarded = c.req.header('x-vercel-forwarded-for');
+  if (process.env.VERCEL === "1") {
+    const vercelForwarded = c.req.header("x-vercel-forwarded-for");
     if (vercelForwarded) {
-      const parts = vercelForwarded.split(',').map((p) => p.trim()).filter(Boolean);
+      const parts = vercelForwarded
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean);
       for (let i = 0; i < parts.length; i++) {
         if (isUsableProxyClientIp(parts[i])) {
           return parts[i];
@@ -44,23 +53,30 @@ export function getClientIp(c: Context): string {
 
   // Only trust generic proxy headers when running behind a verified platform proxy or non-production environment
   const isTrustedProxyEnv =
-    process.env.NODE_ENV !== 'production' ||
-    Boolean(process.env.VERCEL || process.env.CF_PAGES || process.env.TRUST_PROXY_HEADERS === 'true');
+    process.env.NODE_ENV !== "production" ||
+    Boolean(
+      process.env.VERCEL ||
+      process.env.CF_PAGES ||
+      process.env.TRUST_PROXY_HEADERS === "true",
+    );
 
   if (!isTrustedProxyEnv) {
-    return 'unknown';
+    return "unknown";
   }
 
   // 3. Direct edge proxy header (Vercel / reverse proxy)
-  const xRealIp = c.req.header('x-real-ip')?.trim();
+  const xRealIp = c.req.header("x-real-ip")?.trim();
   if (xRealIp && isUsableProxyClientIp(xRealIp)) {
     return xRealIp;
   }
 
   // 4. Fallback to rightmost valid IP in x-forwarded-for (appended by the nearest trusted reverse proxy)
-  const forwardedFor = c.req.header('x-forwarded-for');
+  const forwardedFor = c.req.header("x-forwarded-for");
   if (forwardedFor) {
-    const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);
+    const parts = forwardedFor
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
     for (let i = parts.length - 1; i >= 0; i--) {
       if (isUsableProxyClientIp(parts[i])) {
         return parts[i];
@@ -68,12 +84,12 @@ export function getClientIp(c: Context): string {
     }
   }
 
-  return 'unknown';
+  return "unknown";
 }
 
 // Validate that an IP address string conforms to standard canonical IPv4 or IPv6 syntax.
 export function isValidIp(ip: string): boolean {
-  if (!ip || typeof ip !== 'string' || ip.length > 45) return false;
+  if (!ip || typeof ip !== "string" || ip.length > 45) return false;
   const clean = ip.trim();
   // node:net isIP returns 4 for IPv4, 6 for IPv6, and 0 for invalid.
   // It natively rejects leading zero octets (octal attacks) and malformed representations.
@@ -85,7 +101,7 @@ function isUsableProxyClientIp(ip: string): boolean {
   if (!isValidIp(ip)) return false;
   const clean = ip.trim().toLowerCase();
   if (isIP(clean) === 4) {
-    const [a, b] = clean.split('.').map(Number);
+    const [a, b] = clean.split(".").map(Number);
     return !(
       a === 10 ||
       a === 127 ||
@@ -95,14 +111,14 @@ function isUsableProxyClientIp(ip: string): boolean {
     );
   }
   return !(
-    clean === '::1' ||
-    clean === '::' ||
-    clean.startsWith('fc') ||
-    clean.startsWith('fd') ||
-    clean.startsWith('fe8') ||
-    clean.startsWith('fe9') ||
-    clean.startsWith('fea') ||
-    clean.startsWith('feb')
+    clean === "::1" ||
+    clean === "::" ||
+    clean.startsWith("fc") ||
+    clean.startsWith("fd") ||
+    clean.startsWith("fe8") ||
+    clean.startsWith("fe9") ||
+    clean.startsWith("fea") ||
+    clean.startsWith("feb")
   );
 }
 
@@ -114,7 +130,7 @@ export function isPrivateOrReservedIp(ip: string): boolean {
 
   // IPv4 range checks
   if (version === 4) {
-    const parts = clean.split('.').map(Number);
+    const parts = clean.split(".").map(Number);
     const [a, b, c] = parts;
 
     // 0.0.0.0/8 (Current network)
@@ -152,28 +168,32 @@ export function isPrivateOrReservedIp(ip: string): boolean {
   // IPv6 range checks
   if (version === 6) {
     if (
-      clean === '::1' ||
-      clean === '::' ||
-      clean === '0:0:0:0:0:0:0:1' ||
-      clean === '0:0:0:0:0:0:0:0' ||
-      clean.startsWith('fe8') ||
-      clean.startsWith('fe9') ||
-      clean.startsWith('fea') ||
-      clean.startsWith('feb') || // fe80::/10 link-local
-      clean.startsWith('fc') ||  // fc00::/7 unique-local
-      clean.startsWith('fd') ||  // fd00::/8 unique-local
-      clean.startsWith('ff') ||  // ff00::/8 multicast
-      clean.startsWith('2001:db8:') || // documentation
-      clean.startsWith('2001:0:') ||   // Teredo
-      clean.startsWith('2002:') ||     // 6to4
-      clean.startsWith('64:ff9b:') ||  // NAT64
-      clean.startsWith('::ffff:')      // IPv4-mapped (internal translation)
+      clean === "::1" ||
+      clean === "::" ||
+      clean === "0:0:0:0:0:0:0:1" ||
+      clean === "0:0:0:0:0:0:0:0" ||
+      clean.startsWith("fe8") ||
+      clean.startsWith("fe9") ||
+      clean.startsWith("fea") ||
+      clean.startsWith("feb") || // fe80::/10 link-local
+      clean.startsWith("fc") || // fc00::/7 unique-local
+      clean.startsWith("fd") || // fd00::/8 unique-local
+      clean.startsWith("ff") || // ff00::/8 multicast
+      clean.startsWith("2001:db8:") || // documentation
+      clean.startsWith("2001:0:") || // Teredo
+      clean.startsWith("2002:") || // 6to4
+      clean.startsWith("64:ff9b:") || // NAT64
+      clean.startsWith("::ffff:") // IPv4-mapped (internal translation)
     ) {
       return true;
     }
 
     // IPv4-compatible IPv6 (e.g. ::127.0.0.1, ::169.254.169.254)
-    if (clean.startsWith('::') && clean.slice(2).includes('.') && isPrivateOrReservedIp(clean.slice(2))) {
+    if (
+      clean.startsWith("::") &&
+      clean.slice(2).includes(".") &&
+      isPrivateOrReservedIp(clean.slice(2))
+    ) {
       return true;
     }
   }
@@ -185,4 +205,3 @@ export function isPrivateOrReservedIp(ip: string): boolean {
 export function isPublicIp(ip: string): boolean {
   return isValidIp(ip) && !isPrivateOrReservedIp(ip);
 }
-

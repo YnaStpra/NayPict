@@ -78,11 +78,11 @@ jobs:
       - name: Generate CycloneDX SBOM
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          scan-type: 'image'
-          image-ref: 'ghcr.io/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}:${{ matrix.platform_tag }}-${{ github.sha }}'
-          format: 'cyclonedx'
-          output: 'sbom-${{ matrix.platform_tag }}.cdx.json'
-          exit-code: '0'
+          scan-type: "image"
+          image-ref: "ghcr.io/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}:${{ matrix.platform_tag }}-${{ github.sha }}"
+          format: "cyclonedx"
+          output: "sbom-${{ matrix.platform_tag }}.cdx.json"
+          exit-code: "0"
 
       - name: Upload CycloneDX SBOM
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

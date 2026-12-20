@@ -5,7 +5,9 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 // Extract the approved media gateway hostname for Next.js Image remote patterns.
 function getMediaGatewayHostname(): string | null {
-  const url = process.env.NEXT_PUBLIC_MEDIA_GATEWAY_URL || process.env.R2_MEDIA_GATEWAY_URL;
+  const url =
+    process.env.NEXT_PUBLIC_MEDIA_GATEWAY_URL ||
+    process.env.R2_MEDIA_GATEWAY_URL;
   if (!url) return null;
   try {
     return new URL(url).hostname;
@@ -18,31 +20,34 @@ const mediaGatewayHostname = getMediaGatewayHostname();
 
 const nextConfig: NextConfig = {
   env: {
-    NEXT_PUBLIC_MEDIA_GATEWAY_URL: process.env.NEXT_PUBLIC_MEDIA_GATEWAY_URL || process.env.R2_MEDIA_GATEWAY_URL || '',
+    NEXT_PUBLIC_MEDIA_GATEWAY_URL:
+      process.env.NEXT_PUBLIC_MEDIA_GATEWAY_URL ||
+      process.env.R2_MEDIA_GATEWAY_URL ||
+      "",
   },
   // Disable X-Powered-By header to mitigate technology fingerprinting (OWASP WSTG-INFO-08)
   poweredByHeader: false,
   reactStrictMode: false,
-  serverExternalPackages: ['exiftool-vendored'],
+  serverExternalPackages: ["exiftool-vendored"],
   // Always use standalone output for Docker/Render; Vercel ignores this setting.
-  output: 'standalone',
+  output: "standalone",
   experimental: {
     agentUpgrade: "security",
     optimizePackageImports: [
-      'lucide-react',
-      'recharts',
-      'framer-motion',
-      'radix-ui',
-      'sonner',
+      "lucide-react",
+      "recharts",
+      "framer-motion",
+      "radix-ui",
+      "sonner",
     ],
   },
   images: {
     unoptimized: true,
-    formats: ['image/avif', 'image/webp'],
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       // Allow derivatives served by the private-bucket media gateway.
       ...(mediaGatewayHostname
-        ? [{ protocol: 'https' as const, hostname: mediaGatewayHostname }]
+        ? [{ protocol: "https" as const, hostname: mediaGatewayHostname }]
         : []),
     ],
   },
@@ -60,149 +65,153 @@ const nextConfig: NextConfig = {
     // Global security headers applied to all routes (HIGH-04)
     const securityHeaders = [
       // Prevent clickjacking via iframes
-      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: "X-Frame-Options", value: "DENY" },
       // Prevent MIME-type sniffing
-      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: "X-Content-Type-Options", value: "nosniff" },
       // Limit referrer information leakage
-      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       // Cross-Origin Opener Policy: isolate browsing context while allowing legitimate popups (mitigates Spectre & cross-window attacks)
-      { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
+      { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
       // Cross-Origin Resource Policy: protect against cross-origin data disclosure & speculative execution attacks
-      { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
+      { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
       // Prevent Adobe Flash / Acrobat cross-domain policy file inspection
-      { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
+      { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
       // Disable browser features not required by this app, while allowing geolocation for self (maps & analytics)
       {
-        key: 'Permissions-Policy',
-        value: 'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), accelerometer=(), autoplay=(), display-capture=(), encrypted-media=(), gyroscope=(), magnetometer=(), midi=(), serial=()',
+        key: "Permissions-Policy",
+        value:
+          "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), accelerometer=(), autoplay=(), display-capture=(), encrypted-media=(), gyroscope=(), magnetometer=(), midi=(), serial=()",
       },
       // Advertise external Chromium Speculation Rules without inline dangerouslySetInnerHTML scripts
-      { key: 'Speculation-Rules', value: '"/scripts/speculation-rules.json"' },
+      { key: "Speculation-Rules", value: '"/scripts/speculation-rules.json"' },
       // Force HTTPS (only meaningful in production behind HTTPS)
-      { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+      {
+        key: "Strict-Transport-Security",
+        value: "max-age=63072000; includeSubDomains; preload",
+      },
       // HTTP/3 QUIC protocol advertisement and 0-RTT connection acceleration
-      { key: 'Alt-Svc', value: 'h3=":443"; ma=86400, h3-29=":443"; ma=86400' },
+      { key: "Alt-Svc", value: 'h3=":443"; ma=86400, h3-29=":443"; ma=86400' },
       // CSP directives include "worker-src 'self'" and are otherwise owned by src/proxy.ts.
       // Proxy media allowlist: https://*.workers.dev, https://*.r2.dev.
       // Reporting API configuration for modern CSP violation reporting
-      { key: 'Reporting-Endpoints', value: 'csp-endpoint="/api/csp-report"' },
+      { key: "Reporting-Endpoints", value: 'csp-endpoint="/api/csp-report"' },
       // Content Security Policy (CSP) mitigating XSS and data injection with active violation telemetry.
       // CSP is owned by src/proxy.ts so nonce generation and reporting stay consistent.
     ];
 
     return [
       {
-        source: '/:path*',
+        source: "/:path*",
         headers: [
           ...securityHeaders,
           {
-            key: 'Link',
-            value: '</naypict-icon.svg>; rel=preload; as=image',
+            key: "Link",
+            value: "</naypict-icon.svg>; rel=preload; as=image",
           },
         ],
       },
       {
-        source: '/media/:path*',
+        source: "/media/:path*",
         headers: [
           {
-            key: 'X-Robots-Tag',
-            value: 'noindex, nofollow, noarchive',
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, noarchive",
           },
           {
-            key: 'X-Content-Type-Options',
-            value: 'nosniff',
+            key: "X-Content-Type-Options",
+            value: "nosniff",
           },
         ],
       },
       // Dynamic Cache-Control / CDN-Cache-Control for /media/thumbnails/* and /media/previews/*
       // is enforced in src/server/hono/media.ts based on live album/photo visibility and deletion state.
       {
-        source: '/api/:path*',
+        source: "/api/:path*",
         headers: [
           {
-            key: 'X-Robots-Tag',
-            value: 'noindex, nofollow, noarchive',
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, noarchive",
           },
         ],
       },
       {
-        source: '/naypict-icon.svg',
+        source: "/naypict-icon.svg",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/favicon.ico',
+        source: "/favicon.ico",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/logo.webp',
+        source: "/logo.webp",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/logo.png',
+        source: "/logo.png",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/manifest.webmanifest',
+        source: "/manifest.webmanifest",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=86400, stale-while-revalidate=604800',
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
           },
         ],
       },
       {
-        source: '/naypict-icon-:size(\\d+x\\d+).png',
+        source: "/naypict-icon-:size(\\d+x\\d+).png",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/naypict-icon-dark-bg.svg',
+        source: "/naypict-icon-dark-bg.svg",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/naypict-avatar-dark-512x512.png',
+        source: "/naypict-avatar-dark-512x512.png",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/worklets/:path*',
+        source: "/worklets/:path*",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
@@ -211,8 +220,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
-        source: '/trash/photos',
-        destination: '/trash',
+        source: "/trash/photos",
+        destination: "/trash",
         permanent: true,
       },
     ];

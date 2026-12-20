@@ -1,5 +1,5 @@
-import { type Readable } from 'node:stream';
-import { type Storage } from '@/server/entity/storage';
+import { type Readable } from "node:stream";
+import { type Storage } from "@/server/entity/storage";
 
 // This module defines storage policy related types.
 
@@ -26,14 +26,47 @@ interface StorageStrategy {
   put(files: StorageUploadObject[], storage: Storage): Promise<void>;
   get(key: string, storage: Storage, range?: string): Promise<StorageObject>;
   delete(key: string | string[], storage: Storage): Promise<void>;
-  getPresignedPutUrl?(key: string, contentType: string, storage: Storage, expiresIn?: number, contentLength?: number): Promise<string>;
-  createMultipartUpload?(key: string, contentType: string, storage: Storage): Promise<string>;
-  getPresignedPartUrl?(key: string, uploadId: string, partNumber: number, storage: Storage, expiresIn?: number): Promise<string>;
-  completeMultipartUpload?(key: string, uploadId: string, parts: { PartNumber: number; ETag: string }[], storage: Storage): Promise<void>;
-  abortMultipartUpload?(key: string, uploadId: string, storage: Storage): Promise<void>;
-  listObjects?(storage: Storage, prefix?: string, continuationToken?: string, maxKeys?: number): Promise<StorageListResult>;
+  getPresignedPutUrl?(
+    key: string,
+    contentType: string,
+    storage: Storage,
+    expiresIn?: number,
+    contentLength?: number,
+  ): Promise<string>;
+  createMultipartUpload?(
+    key: string,
+    contentType: string,
+    storage: Storage,
+  ): Promise<string>;
+  getPresignedPartUrl?(
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    storage: Storage,
+    expiresIn?: number,
+  ): Promise<string>;
+  completeMultipartUpload?(
+    key: string,
+    uploadId: string,
+    parts: { PartNumber: number; ETag: string }[],
+    storage: Storage,
+  ): Promise<void>;
+  abortMultipartUpload?(
+    key: string,
+    uploadId: string,
+    storage: Storage,
+  ): Promise<void>;
+  listObjects?(
+    storage: Storage,
+    prefix?: string,
+    continuationToken?: string,
+    maxKeys?: number,
+  ): Promise<StorageListResult>;
   listMultipartUploads?(storage: Storage): Promise<StorageMultipartItem[]>;
-  head?(key: string, storage: Storage): Promise<{
+  head?(
+    key: string,
+    storage: Storage,
+  ): Promise<{
     exists: boolean;
     size?: number;
     contentType?: string;
@@ -58,5 +91,12 @@ interface StorageUploadObject {
   metadata?: string[][];
 }
 
-export type { ReadBody, StorageObject, StorageStrategy, StorageUploadObject, StorageListItem, StorageMultipartItem, StorageListResult };
-
+export type {
+  ReadBody,
+  StorageObject,
+  StorageStrategy,
+  StorageUploadObject,
+  StorageListItem,
+  StorageMultipartItem,
+  StorageListResult,
+};

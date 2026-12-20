@@ -176,8 +176,16 @@ export async function processPhotoImages(
         throw new BizError("photo.processingBusy", 429);
       }
     }
-    const sourceMetadata = await sharp(buffer, SHARP_SECURITY_OPTIONS).metadata();
-    if (!validateImageDimensions(sourceMetadata.width ?? 0, sourceMetadata.height ?? 0)) {
+    const sourceMetadata = await sharp(
+      buffer,
+      SHARP_SECURITY_OPTIONS,
+    ).metadata();
+    if (
+      !validateImageDimensions(
+        sourceMetadata.width ?? 0,
+        sourceMetadata.height ?? 0,
+      )
+    ) {
       throw new BizError("photo.imageDimensionsExceeded", 400);
     }
 
