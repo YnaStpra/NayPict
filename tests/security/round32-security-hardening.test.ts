@@ -195,11 +195,11 @@ describe('Round 32 Security Hardening Suite', () => {
       const csrfSrc = fs.readFileSync(path.join(ROOT, 'src/server/security/csrf.ts'), 'utf8');
       const webauthnApiSrc = fs.readFileSync(path.join(ROOT, 'src/server/api/webauthn-api.ts'), 'utf8');
 
-      assert.ok(securitySrc.includes("'/webauthn/register'"));
-      assert.ok(securitySrc.includes("'/webauthn/credentials'"));
-      assert.ok(securitySrc.includes("'/webauthn/login'"));
-      assert.ok(csrfSrc.includes("'/webauthn/register/verify'"));
-      assert.ok(csrfSrc.includes("'/webauthn/credential/delete'"));
+      assert.match(securitySrc, /["']\/webauthn\/register["']/);
+      assert.match(securitySrc, /["']\/webauthn\/credentials["']/);
+      assert.match(securitySrc, /["']\/webauthn\/login["']/);
+      assert.match(csrfSrc, /["']\/webauthn\/register\/verify["']/);
+      assert.match(csrfSrc, /["']\/webauthn\/credential\/delete["']/);
       assert.ok(webauthnApiSrc.includes('sudoService.requireSudo'));
     });
   });

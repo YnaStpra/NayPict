@@ -43,9 +43,9 @@ describe("Round 34 Security Hardening Suite", () => {
         path.join(ROOT, "src/server/lib/jwt.ts"),
         "utf8",
       );
-      assert.ok(jwtSrc.includes("payload.iss !== 'naypict'"));
-      assert.ok(jwtSrc.includes("payload.aud !== 'naypict-web'"));
-      assert.ok(jwtSrc.includes("typeof payload.tokenVersion !== 'number'"));
+      assert.match(jwtSrc, /payload\.iss\s*!==\s*["']naypict["']/);
+      assert.match(jwtSrc, /payload\.aud\s*!==\s*["']naypict-web["']/);
+      assert.match(jwtSrc, /typeof\s+payload\.tokenVersion\s*!==\s*["']number["']/);
       assert.ok(jwtSrc.includes("hkdfSync"));
     });
 
