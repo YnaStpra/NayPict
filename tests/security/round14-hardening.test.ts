@@ -122,9 +122,7 @@ describe("Round 14 Security Hardening Suite", () => {
           "!isMediaRestricted(input)&&(input.fileType!==FileTypeEnum.ORIGINAL||input.isVideo)",
         ),
       );
-      assert.ok(
-        compactMediaSource.includes("private,no-store"),
-      );
+      assert.ok(compactMediaSource.includes("private,no-store"));
       assert.ok(
         compactMediaSource.includes("headers[CDN-Cache-Control]=no-store"),
       );

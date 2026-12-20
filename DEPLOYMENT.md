@@ -85,9 +85,18 @@ Go to **Project Settings → Environment Variables** and add:
 >
 > **⚠️ Do not define `R2_PUBLIC_URL`.** Production startup rejects this legacy variable because a native public bucket bypasses original-file authorization.
 >
-> Only add origins that the application actually uses. A stricter nonce-based CSP is initially sent in report-only mode so browser reports can reveal missing dependencies before enforcement is tightened.
+> Only add origins that the application actually uses. The application proxy owns the nonce-based enforced CSP and also emits a report-only policy for violation telemetry.
 >
 > Use distinct random secrets and credentials for Production and Preview, isolate Preview from the production database and bucket, and scope the R2 API token to this bucket with only the required object read/write permissions. Rotate credentials after suspected exposure and on a documented schedule.
+
+### Secret and security operations
+
+- Generate distinct 32+ character keys for `JWT_SECRET`, `TOTP_ENCRYPTION_KEY`, `STORAGE_ENCRYPTION_KEY`, `BACKUP_ENCRYPTION_KEY`, and `OBJECT_MANIFEST_SECRET`; startup hygiene checks warn about weak or reused values.
+- For a JWT rotation, set `JWT_SECRET_PREVIOUS` and `JWT_SECRET_PREVIOUS_EXPIRES_AT` to an ISO-8601 timestamp within the 7-day token lifetime. Deploy the new `JWT_SECRET`, then remove both previous-key variables before the expiry.
+- For TOTP and storage encryption rotations, set the corresponding `*_ENCRYPTION_KEY_PREVIOUS` during transition. Existing credentials/secrets are re-encrypted with the active key when read. Keep previous backup keys while backups encrypted with them remain in retention, and keep previous manifest keys while stored manifests use them.
+- Set `SECURITY_ALERT_WEBHOOK_URL` to an HTTPS endpoint if session IP or user-agent anomalies should page an operator. `ANOMALY_REVOKE=true` revokes the changed session; leave it false until anomaly alerts are tuned for your users.
+- `IMAGE_PROCESSING_CONCURRENCY` bounds per-instance Sharp work (1–4). `MAX_IMAGE_WIDTH`, `MAX_IMAGE_HEIGHT`, and `MAX_IMAGE_PIXELS` define the image policy. `AUDIT_LOG_RETENTION_DAYS` controls the daily cron purge; purges are recorded in the audit feed.
+- The Docker workflow uploads per-platform CycloneDX SBOM artifacts for 90 days. Download them from the corresponding GitHub Actions run.
 
 ---
 

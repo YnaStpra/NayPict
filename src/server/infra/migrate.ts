@@ -1,8 +1,11 @@
-import { neon } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-http';
-import { migrate as drizzleMigrate } from 'drizzle-orm/neon-http/migrator';
-import { SETTING_KEY } from '@/server/const/global';
-import { SettingPhotoDedupEnum, SettingSyncDeleteEnum } from '@/server/enums/setting-enum';
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import { migrate as drizzleMigrate } from "drizzle-orm/neon-http/migrator";
+import { SETTING_KEY } from "@/server/const/global";
+import {
+  SettingPhotoDedupEnum,
+  SettingSyncDeleteEnum,
+} from "@/server/enums/setting-enum";
 
 // This module runs Drizzle ORM migrations against the Neon PostgreSQL database on startup.
 
@@ -16,7 +19,9 @@ const settingDefaults = {
 // Run all pending Drizzle migrations and seed required default rows.
 export async function migrate(): Promise<void> {
   if (!process.env.DATABASE_URL) {
-    console.warn('[MIGRATE] DATABASE_URL is not set — skipping migration during build or initialization.');
+    console.warn(
+      "[MIGRATE] DATABASE_URL is not set — skipping migration during build or initialization.",
+    );
     return;
   }
 
@@ -26,9 +31,12 @@ export async function migrate(): Promise<void> {
 
     // Apply all pending migrations from the drizzle/ folder (if available in current runtime environment).
     try {
-      await drizzleMigrate(db, { migrationsFolder: './drizzle' });
+      await drizzleMigrate(db, { migrationsFolder: "./drizzle" });
     } catch (migErr) {
-      console.warn('[MIGRATE] drizzleMigrate skipped or folder not found (normal on serverless):', migErr);
+      console.warn(
+        "[MIGRATE] drizzleMigrate skipped or folder not found (normal on serverless):",
+        migErr,
+      );
     }
 
     // Seed default system settings row if it doesn't already exist.
@@ -39,7 +47,7 @@ export async function migrate(): Promise<void> {
         ON CONFLICT (key) DO NOTHING
       `;
     } catch (settingErr) {
-      console.warn('[MIGRATE] Error seeding settingDefaults:', settingErr);
+      console.warn("[MIGRATE] Error seeding settingDefaults:", settingErr);
     }
 
     // Ensure comment table and index exist in PostgreSQL.
@@ -95,7 +103,7 @@ export async function migrate(): Promise<void> {
         CREATE INDEX IF NOT EXISTS "idx_comment_visitor_id" ON "comment" ("visitor_id");
       `;
     } catch (commentErr) {
-      console.warn('[MIGRATE] Error ensuring comment table:', commentErr);
+      console.warn("[MIGRATE] Error ensuring comment table:", commentErr);
     }
 
     // Ensure photo_reaction table exists for emoji reactions and claps.
@@ -124,7 +132,10 @@ export async function migrate(): Promise<void> {
         CREATE INDEX IF NOT EXISTS "photo_reaction_photo_id_idx" ON "photo_reaction" ("photo_id");
       `;
     } catch (reactionErr) {
-      console.warn('[MIGRATE] Error ensuring photo_reaction table:', reactionErr);
+      console.warn(
+        "[MIGRATE] Error ensuring photo_reaction table:",
+        reactionErr,
+      );
     }
 
     // Ensure photo_view table and indexes exist in PostgreSQL for insights.
@@ -160,7 +171,7 @@ export async function migrate(): Promise<void> {
         CREATE INDEX IF NOT EXISTS "photo_view_dedup_idx" ON "photo_view" ("photo_id", "visitor_id", "type", "viewed_at");
       `;
     } catch (viewErr) {
-      console.warn('[MIGRATE] Error ensuring photo_view table:', viewErr);
+      console.warn("[MIGRATE] Error ensuring photo_view table:", viewErr);
     }
 
     // Ensure album table has is_archived column for album archiving.
@@ -178,7 +189,10 @@ export async function migrate(): Promise<void> {
         CREATE INDEX IF NOT EXISTS "album_is_archived_idx" ON "album" ("is_archived");
       `;
     } catch (albumArchErr) {
-      console.warn('[MIGRATE] Error updating album is_archived column:', albumArchErr);
+      console.warn(
+        "[MIGRATE] Error updating album is_archived column:",
+        albumArchErr,
+      );
     }
 
     // Ensure album_photo table has is_pinned and pinned_at columns.
@@ -196,7 +210,10 @@ export async function migrate(): Promise<void> {
         CREATE INDEX IF NOT EXISTS "idx_album_photo_album_pinned_cov" ON "album_photo" ("album_id", "is_pinned", "pinned_at", "photo_id");
       `;
     } catch (albumPhotoErr) {
-      console.warn('[MIGRATE] Error updating album_photo columns:', albumPhotoErr);
+      console.warn(
+        "[MIGRATE] Error updating album_photo columns:",
+        albumPhotoErr,
+      );
     }
 
     // Ensure photo table has visibility and rotation columns for display control.
@@ -211,7 +228,10 @@ export async function migrate(): Promise<void> {
         ALTER TABLE "photo" ALTER COLUMN "create_time" TYPE timestamptz;
       `;
     } catch (photoVisErr) {
-      console.warn('[MIGRATE] Error updating photo visibility/rotation columns:', photoVisErr);
+      console.warn(
+        "[MIGRATE] Error updating photo visibility/rotation columns:",
+        photoVisErr,
+      );
     }
 
     // Ensure user table has token_version column for session invalidation.
@@ -223,7 +243,10 @@ export async function migrate(): Promise<void> {
         ALTER TABLE "user" ALTER COLUMN "create_time" TYPE timestamptz;
       `;
     } catch (userTokenErr) {
-      console.warn('[MIGRATE] Error updating user token_version column:', userTokenErr);
+      console.warn(
+        "[MIGRATE] Error updating user token_version column:",
+        userTokenErr,
+      );
     }
 
     // Ensure visitor_session and visitor_activity tables exist for web visitor analytics.
@@ -276,7 +299,10 @@ export async function migrate(): Promise<void> {
       await sql`CREATE INDEX IF NOT EXISTS "visitor_activity_photo_action_idx" ON "visitor_activity" ("photo_id", "action");`;
       await sql`CREATE INDEX IF NOT EXISTS "visitor_activity_created_at_idx" ON "visitor_activity" ("created_at");`;
     } catch (analyticsErr) {
-      console.warn('[MIGRATE] Error ensuring visitor analytics tables:', analyticsErr);
+      console.warn(
+        "[MIGRATE] Error ensuring visitor analytics tables:",
+        analyticsErr,
+      );
     }
 
     // Ensure durable append-only security_audit_log table and indexes exist in PostgreSQL.
@@ -290,14 +316,28 @@ export async function migrate(): Promise<void> {
           "client_ip" text NOT NULL,
           "target_id" text,
           "severity" text NOT NULL,
+          "request_id" text,
           "details" text
         );
       `;
+      await sql`ALTER TABLE "security_audit_log" ADD COLUMN IF NOT EXISTS "request_id" text;`;
       await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_timestamp" ON "security_audit_log" ("timestamp");`;
       await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_action" ON "security_audit_log" ("action");`;
       await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_severity" ON "security_audit_log" ("severity");`;
     } catch (auditErr) {
-      console.warn('[MIGRATE] Error ensuring security_audit_log table:', auditErr);
+      console.warn(
+        "[MIGRATE] Error ensuring security_audit_log table:",
+        auditErr,
+      );
+    }
+
+    try {
+      await sql`ALTER TABLE "file" ADD COLUMN IF NOT EXISTS "integrity_manifest" text;`;
+    } catch (integrityErr) {
+      console.warn(
+        "[MIGRATE] Error ensuring file integrity manifest column:",
+        integrityErr,
+      );
     }
 
     // Ensure WebAuthn Passkey credentials table exists in PostgreSQL.
@@ -320,10 +360,12 @@ export async function migrate(): Promise<void> {
       await sql`CREATE UNIQUE INDEX IF NOT EXISTS "webauthn_credential_id_uidx" ON "webauthn_credential" ("credential_id");`;
       await sql`CREATE INDEX IF NOT EXISTS "webauthn_credential_user_id_idx" ON "webauthn_credential" ("user_id");`;
     } catch (webauthnErr) {
-      console.warn('[MIGRATE] Error ensuring webauthn_credential table:', webauthnErr);
+      console.warn(
+        "[MIGRATE] Error ensuring webauthn_credential table:",
+        webauthnErr,
+      );
     }
   } catch (err) {
-    console.warn('[MIGRATE] Could not run migration automatically:', err);
+    console.warn("[MIGRATE] Could not run migration automatically:", err);
   }
 }
-

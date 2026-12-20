@@ -1,16 +1,16 @@
-import { type Storage } from '@/server/entity/storage';
-import { StorageStatusEnum } from '@/server/enums/storage-enum';
-import BizError from '@/server/error/biz-error';
-import { storageService } from '@/server/service/storage-service';
-import '@/server/storage/s3-storage';
-import { resolveStorageStrategy } from '@/server/storage/storage-registry';
+import { type Storage } from "@/server/entity/storage";
+import { StorageStatusEnum } from "@/server/enums/storage-enum";
+import BizError from "@/server/error/biz-error";
+import { storageService } from "@/server/service/storage-service";
+import "@/server/storage/s3-storage";
+import { resolveStorageStrategy } from "@/server/storage/storage-registry";
 import {
   type StorageListResult,
   type StorageMultipartItem,
   type StorageObject,
   type StorageStrategy,
   type StorageUploadObject,
-} from '@/server/storage/storage-types';
+} from "@/server/storage/storage-types";
 
 // This module selects storage implementations based on policy (Cloudflare R2 via S3-compatible API).
 
@@ -18,7 +18,9 @@ import {
 async function getStorage(storageId: string): Promise<Storage> {
   const cleanId = storageId?.trim();
   let storageList = await storageService.getStorageList();
-  let fileStorage = cleanId ? storageList.find((item) => item.storageId === cleanId) : undefined;
+  let fileStorage = cleanId
+    ? storageList.find((item) => item.storageId === cleanId)
+    : undefined;
 
   // 1. If not found in cached list and cleanId is provided, force-refresh from database
   if (!fileStorage && cleanId) {
@@ -36,7 +38,7 @@ async function getStorage(storageId: string): Promise<Storage> {
 
   // 3. Fail-Closed: If a specific storageId was explicitly supplied but not found, reject immediately
   if (!fileStorage && cleanId) {
-    throw new BizError('storage.notFound');
+    throw new BizError("storage.notFound");
   }
 
   // 4. Default fallback: only use primary storage if no storageId was specified at all
@@ -45,7 +47,7 @@ async function getStorage(storageId: string): Promise<Storage> {
   }
 
   if (!fileStorage) {
-    throw new BizError('storage.notFound');
+    throw new BizError("storage.notFound");
   }
 
   return fileStorage;
@@ -54,12 +56,15 @@ async function getStorage(storageId: string): Promise<Storage> {
 // Verify storage is available; throw if disabled.
 function assertStorageEnabled(fileStorage: Storage) {
   if (fileStorage.status === StorageStatusEnum.DISABLE) {
-    throw new BizError('storage.disabled');
+    throw new BizError("storage.disabled");
   }
 }
 
 // Create a storage strategy instance based on storage type; return null for invalid types in delete scenarios.
-function createStorageStrategy(storage: Storage, skipInvalid = false): StorageStrategy | null {
+function createStorageStrategy(
+  storage: Storage,
+  skipInvalid = false,
+): StorageStrategy | null {
   const strategy = resolveStorageStrategy(storage.type);
 
   if (!strategy) {
@@ -67,14 +72,13 @@ function createStorageStrategy(storage: Storage, skipInvalid = false): StorageSt
       return null;
     }
 
-    throw new Error('Invalid storage type');
+    throw new Error("Invalid storage type");
   }
 
   return strategy();
 }
 
 const storage = {
-
   // According to storage id, query configuration, select strategy, and save multiple files.
   async put(files: StorageUploadObject[], storageId: string): Promise<void> {
     const fileStorage = await getStorage(storageId);
@@ -83,7 +87,11 @@ const storage = {
   },
 
   // According to storage id, query configuration, select strategy, and read the file (supports HTTP range).
-  async get(key: string, storageId: string, range?: string): Promise<StorageObject> {
+  async get(
+    key: string,
+    storageId: string,
+    range?: string,
+  ): Promise<StorageObject> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     return createStorageStrategy(fileStorage)!.get(key, fileStorage, range);
@@ -102,20 +110,35 @@ const storage = {
   },
 
   // According to storage id, query configuration, and generate presigned PutObject URL.
-  async getPresignedPutUrl(key: string, contentType: string, storageId: string, contentLength?: number): Promise<string> {
+  async getPresignedPutUrl(
+    key: string,
+    contentType: string,
+    storageId: string,
+    contentLength?: number,
+  ): Promise<string> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
 
     if (strategy.getPresignedPutUrl) {
-      return strategy.getPresignedPutUrl(key, contentType, fileStorage, undefined, contentLength);
+      return strategy.getPresignedPutUrl(
+        key,
+        contentType,
+        fileStorage,
+        undefined,
+        contentLength,
+      );
     }
 
-    throw new BizError('storage.presignNotSupported');
+    throw new BizError("storage.presignNotSupported");
   },
 
   // Initiate S3 / Cloudflare R2 multipart upload session.
-  async createMultipartUpload(key: string, contentType: string, storageId: string): Promise<string> {
+  async createMultipartUpload(
+    key: string,
+    contentType: string,
+    storageId: string,
+  ): Promise<string> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
@@ -124,20 +147,30 @@ const storage = {
       return strategy.createMultipartUpload(key, contentType, fileStorage);
     }
 
-    throw new BizError('storage.presignNotSupported');
+    throw new BizError("storage.presignNotSupported");
   },
 
   // Generate presigned PUT URL for a specific part in a multipart upload.
-  async getPresignedPartUrl(key: string, uploadId: string, partNumber: number, storageId: string): Promise<string> {
+  async getPresignedPartUrl(
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    storageId: string,
+  ): Promise<string> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
 
     if (strategy.getPresignedPartUrl) {
-      return strategy.getPresignedPartUrl(key, uploadId, partNumber, fileStorage);
+      return strategy.getPresignedPartUrl(
+        key,
+        uploadId,
+        partNumber,
+        fileStorage,
+      );
     }
 
-    throw new BizError('storage.presignNotSupported');
+    throw new BizError("storage.presignNotSupported");
   },
 
   // Finalize multipart upload session by assembling all parts.
@@ -145,21 +178,30 @@ const storage = {
     key: string,
     uploadId: string,
     parts: { PartNumber: number; ETag: string }[],
-    storageId: string
+    storageId: string,
   ): Promise<void> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
 
     if (strategy.completeMultipartUpload) {
-      return strategy.completeMultipartUpload(key, uploadId, parts, fileStorage);
+      return strategy.completeMultipartUpload(
+        key,
+        uploadId,
+        parts,
+        fileStorage,
+      );
     }
 
-    throw new BizError('storage.presignNotSupported');
+    throw new BizError("storage.presignNotSupported");
   },
 
   // Abort multipart upload session.
-  async abortMultipartUpload(key: string, uploadId: string, storageId: string): Promise<void> {
+  async abortMultipartUpload(
+    key: string,
+    uploadId: string,
+    storageId: string,
+  ): Promise<void> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
@@ -168,24 +210,36 @@ const storage = {
       return strategy.abortMultipartUpload(key, uploadId, fileStorage);
     }
 
-    throw new BizError('storage.presignNotSupported');
+    throw new BizError("storage.presignNotSupported");
   },
 
   // List objects from storage provider with pagination.
-  async listObjects(storageId: string, prefix = '', continuationToken?: string, maxKeys = 1000): Promise<StorageListResult> {
+  async listObjects(
+    storageId: string,
+    prefix = "",
+    continuationToken?: string,
+    maxKeys = 1000,
+  ): Promise<StorageListResult> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
 
     if (strategy.listObjects) {
-      return strategy.listObjects(fileStorage, prefix, continuationToken, maxKeys);
+      return strategy.listObjects(
+        fileStorage,
+        prefix,
+        continuationToken,
+        maxKeys,
+      );
     }
 
     return { items: [], isTruncated: false };
   },
 
   // List incomplete multipart uploads from storage provider.
-  async listMultipartUploads(storageId: string): Promise<StorageMultipartItem[]> {
+  async listMultipartUploads(
+    storageId: string,
+  ): Promise<StorageMultipartItem[]> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
@@ -198,7 +252,15 @@ const storage = {
   },
 
   // Check if an object exists in storage and return metadata.
-  async head(key: string, storageId: string): Promise<{ exists: boolean; size?: number; contentType?: string }> {
+  async head(
+    key: string,
+    storageId: string,
+  ): Promise<{
+    exists: boolean;
+    size?: number;
+    contentType?: string;
+    metadata?: Record<string, string>;
+  }> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
@@ -208,11 +270,11 @@ const storage = {
     }
 
     return { exists: false };
-  }
+  },
 };
 
 export { storage };
-export { registerStorageStrategy } from '@/server/storage/storage-registry';
+export { registerStorageStrategy } from "@/server/storage/storage-registry";
 export type {
   ReadBody,
   StorageListItem,
@@ -221,5 +283,4 @@ export type {
   StorageObject,
   StorageStrategy,
   StorageUploadObject,
-} from '@/server/storage/storage-types';
-
+} from "@/server/storage/storage-types";

@@ -3,7 +3,7 @@ name: Build and Push Docker Image
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
 
 env:
@@ -12,6 +12,7 @@ env:
 jobs:
   # Build on native runners to avoid QEMU arm64 emulation overhead.
   build:
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -66,13 +67,30 @@ jobs:
       - name: Scan image for vulnerabilities (Trivy)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          scan-type: 'image'
-          image-ref: 'ghcr.io/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}:${{ matrix.platform_tag }}-${{ github.sha }}'
-          format: 'table'
-          exit-code: '1'
+          scan-type: "image"
+          image-ref: "ghcr.io/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}:${{ matrix.platform_tag }}-${{ github.sha }}"
+          format: "table"
+          exit-code: "1"
           ignore-unfixed: true
-          vuln-type: 'os,library'
-          severity: 'CRITICAL,HIGH'
+          vuln-type: "os,library"
+          severity: "CRITICAL,HIGH"
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "image"
+          image-ref: "ghcr.io/${{ env.IMAGE_OWNER }}/${{ env.IMAGE_NAME }}:${{ matrix.platform_tag }}-${{ github.sha }}"
+          format: "cyclonedx"
+          output: "sbom-${{ matrix.platform_tag }}.cdx.json"
+          exit-code: "0"
+
+      - name: Upload CycloneDX SBOM
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-${{ matrix.platform_tag }}
+          path: sbom-${{ matrix.platform_tag }}.cdx.json
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Push verified platform images
         run: |
@@ -82,6 +100,7 @@ jobs:
   # Combine platform images into a multi-arch manifest and apply final tags.
   merge:
     needs: build
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
       contents: read

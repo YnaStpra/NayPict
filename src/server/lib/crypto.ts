@@ -1,4 +1,4 @@
-import { argon2id, argon2Verify } from 'hash-wasm';
+import { argon2id, argon2Verify } from "hash-wasm";
 
 const encoder = new TextEncoder();
 
@@ -21,7 +21,9 @@ export function generateSalt(length: number = 16): string {
 
 // Detect if a stored hash is using the modern Argon2id format.
 export function isArgon2Hash(hash: string | null | undefined): boolean {
-  return Boolean(hash && (hash.startsWith('$argon2id$') || hash.startsWith('$argon2')));
+  return Boolean(
+    hash && (hash.startsWith("$argon2id$") || hash.startsWith("$argon2")),
+  );
 }
 
 // Generate salted Argon2id password hash using recommended memory and iteration parameters.
@@ -37,16 +39,19 @@ export async function hashPassword(password: string): Promise<HashResult> {
     iterations: 3,
     memorySize: 65536, // 64 MB
     hashLength: 32,
-    outputType: 'encoded',
+    outputType: "encoded",
   });
 
   return { salt, hash };
 }
 
 // Legacy SHA-256 hash generator for backward compatibility during gradual migration.
-export async function genLegacySha256(password: string, salt: string): Promise<string> {
+export async function genLegacySha256(
+  password: string,
+  salt: string,
+): Promise<string> {
   const data = encoder.encode(salt + password);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return btoa(String.fromCharCode(...hashArray));
 }
@@ -57,19 +62,22 @@ export const genHashPassword = genLegacySha256;
 // Convert hash binary to hex string.
 function hashToHex(buffer: ArrayBuffer) {
   return Array.from(new Uint8Array(buffer))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 // Calculate file SHA-1 checksum.
 export async function fileChecksum(file: Blob) {
-  const hashBuffer = await crypto.subtle.digest('SHA-1', await file.arrayBuffer());
+  const hashBuffer = await crypto.subtle.digest(
+    "SHA-1",
+    await file.arrayBuffer(),
+  );
   return hashToHex(hashBuffer);
 }
 
 // Constant-time string equality comparison to prevent timing attacks.
 export function timingSafeEqual(a: string, b: string): boolean {
-  if (typeof a !== 'string' || typeof b !== 'string') {
+  if (typeof a !== "string" || typeof b !== "string") {
     return false;
   }
 
@@ -92,7 +100,7 @@ export function timingSafeEqual(a: string, b: string): boolean {
 export async function verifyPasswordDetailed(
   inputPassword: string,
   salt: string,
-  storedHash: string
+  storedHash: string,
 ): Promise<PasswordVerificationResult> {
   if (!inputPassword || !storedHash) {
     return { valid: false, needsRehash: false };
@@ -123,7 +131,7 @@ export async function verifyPasswordDetailed(
 export async function verifyPassword(
   inputPassword: string,
   salt: string,
-  storedHash: string
+  storedHash: string,
 ): Promise<boolean> {
   const result = await verifyPasswordDetailed(inputPassword, salt, storedHash);
   return result.valid;
@@ -133,28 +141,28 @@ export async function verifyPassword(
 async function deriveScopedAesKey(
   secretKey: string,
   scope: string,
-  usage: 'encrypt' | 'decrypt'
+  usage: "encrypt" | "decrypt",
 ): Promise<CryptoKey> {
   const enc = new TextEncoder();
   const baseKey = await crypto.subtle.importKey(
-    'raw',
+    "raw",
     enc.encode(secretKey),
-    'HKDF',
+    "HKDF",
     false,
-    ['deriveKey']
+    ["deriveKey"],
   );
 
   return crypto.subtle.deriveKey(
     {
-      name: 'HKDF',
-      hash: 'SHA-256',
-      salt: enc.encode('naypict:hkdf:salt:v2'),
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: enc.encode("naypict:hkdf:salt:v2"),
       info: enc.encode(`naypict:domain:${scope}`),
     },
     baseKey,
-    { name: 'AES-GCM', length: 256 },
+    { name: "AES-GCM", length: 256 },
     false,
-    [usage]
+    [usage],
   );
 }
 
@@ -162,33 +170,36 @@ async function deriveScopedAesKey(
 export async function encryptData(
   plainText: string,
   secretKey: string,
-  options?: { scope?: string }
+  options?: { scope?: string },
 ): Promise<string> {
   const enc = new TextEncoder();
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
 
   let cryptoKey: CryptoKey;
-  let versionPrefix = 'enc:v1';
+  let versionPrefix = "enc:v1";
 
   if (options?.scope) {
-    cryptoKey = await deriveScopedAesKey(secretKey, options.scope, 'encrypt');
-    versionPrefix = 'enc:v2';
+    cryptoKey = await deriveScopedAesKey(secretKey, options.scope, "encrypt");
+    versionPrefix = "enc:v2";
   } else {
-    const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(secretKey));
+    const keyDigest = await crypto.subtle.digest(
+      "SHA-256",
+      enc.encode(secretKey),
+    );
     cryptoKey = await crypto.subtle.importKey(
-      'raw',
+      "raw",
       keyDigest,
-      { name: 'AES-GCM' },
+      { name: "AES-GCM" },
       false,
-      ['encrypt']
+      ["encrypt"],
     );
   }
 
   const cipherBuffer = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: "AES-GCM", iv },
     cryptoKey,
-    enc.encode(plainText)
+    enc.encode(plainText),
   );
 
   const ivHex = hashToHex(iv.buffer);
@@ -202,17 +213,25 @@ export async function encryptData(
 export async function decryptData(
   cipherText: string,
   secretKey: string,
-  options?: { failClosed?: boolean; scope?: string }
+  options?: {
+    failClosed?: boolean;
+    scope?: string;
+    fallbackSecretKeys?: string[];
+    onFallbackKeyUsed?: () => void;
+  },
 ): Promise<string> {
-  if (!cipherText || (!cipherText.startsWith('enc:v1:') && !cipherText.startsWith('enc:v2:'))) {
+  if (
+    !cipherText ||
+    (!cipherText.startsWith("enc:v1:") && !cipherText.startsWith("enc:v2:"))
+  ) {
     return cipherText;
   }
 
-  const isV2 = cipherText.startsWith('enc:v2:');
-  const parts = cipherText.split(':');
+  const isV2 = cipherText.startsWith("enc:v2:");
+  const parts = cipherText.split(":");
   if (parts.length !== 4) {
     if (options?.failClosed) {
-      throw new Error('Corrupted encrypted payload: invalid format');
+      throw new Error("Corrupted encrypted payload: invalid format");
     }
     return cipherText;
   }
@@ -220,42 +239,67 @@ export async function decryptData(
   const ivHex = parts[2];
   const cipherHex = parts[3];
 
-  const iv = new Uint8Array(ivHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || []);
-  const cipherBytes = new Uint8Array(cipherHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || []);
+  const iv = new Uint8Array(
+    ivHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || [],
+  );
+  const cipherBytes = new Uint8Array(
+    cipherHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || [],
+  );
 
-  try {
-    const enc = new TextEncoder();
-    let cryptoKey: CryptoKey;
+  const candidateKeys = Array.from(
+    new Set(
+      [secretKey, ...(options?.fallbackSecretKeys || [])].filter(
+        (key) => typeof key === "string" && key.length > 0,
+      ),
+    ),
+  );
+  for (let keyIndex = 0; keyIndex < candidateKeys.length; keyIndex++) {
+    const candidateKey = candidateKeys[keyIndex];
+    try {
+      const enc = new TextEncoder();
+      let cryptoKey: CryptoKey;
 
-    if (isV2) {
-      if (!options?.scope) {
-        throw new Error('Domain scope required to decrypt enc:v2 payload');
+      if (isV2) {
+        if (!options?.scope) {
+          throw new Error("Domain scope required to decrypt enc:v2 payload");
+        }
+        cryptoKey = await deriveScopedAesKey(
+          candidateKey,
+          options.scope,
+          "decrypt",
+        );
+      } else {
+        const keyDigest = await crypto.subtle.digest(
+          "SHA-256",
+          enc.encode(candidateKey),
+        );
+        cryptoKey = await crypto.subtle.importKey(
+          "raw",
+          keyDigest,
+          { name: "AES-GCM" },
+          false,
+          ["decrypt"],
+        );
       }
-      cryptoKey = await deriveScopedAesKey(secretKey, options.scope, 'decrypt');
-    } else {
-      const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(secretKey));
-      cryptoKey = await crypto.subtle.importKey(
-        'raw',
-        keyDigest,
-        { name: 'AES-GCM' },
-        false,
-        ['decrypt']
+
+      const decryptedBuffer = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv },
+        cryptoKey,
+        cipherBytes,
       );
-    }
 
-    const decryptedBuffer = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
-      cryptoKey,
-      cipherBytes
-    );
-
-    return new TextDecoder().decode(decryptedBuffer);
-  } catch (err) {
-    console.warn('[CRYPTO] AES-256-GCM payload decryption failed (tampered data or wrong key):', err);
-    if (options?.failClosed) {
-      throw new Error('AES-256-GCM payload decryption failed: invalid key or tampered ciphertext');
+      const plaintext = new TextDecoder().decode(decryptedBuffer);
+      if (keyIndex > 0) options?.onFallbackKeyUsed?.();
+      return plaintext;
+    } catch {
+      // Try the explicitly configured previous key before failing closed.
     }
-    return cipherText;
   }
-}
 
+  if (options?.failClosed) {
+    throw new Error(
+      "AES-256-GCM payload decryption failed: invalid key or tampered ciphertext",
+    );
+  }
+  return cipherText;
+}

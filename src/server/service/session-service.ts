@@ -1,16 +1,36 @@
-import { eq } from 'drizzle-orm';
-import { userTab } from '@/server/entity/user';
-import { settingTab } from '@/server/entity/setting';
-import { orm } from '@/server/infra/db';
-import { cache } from '@/server/infra/cache';
-import { AUTH_CACHE_KEY } from '@/server/const/cache';
-import { AUTH_CACHE_TTL } from '@/server/const/global';
-import { type AuthInfo, type SessionMeta } from '@/server/entity/vo/auth';
-import { type ActiveSessionVo } from '@/server/entity/vo/session';
-import { UserStatusEnum } from '@/server/enums/user-enum';
-import { parseUserAgent } from '@/server/lib/user-agent';
+import { eq } from "drizzle-orm";
+import { userTab } from "@/server/entity/user";
+import { settingTab } from "@/server/entity/setting";
+import { orm } from "@/server/infra/db";
+import { cache } from "@/server/infra/cache";
+import { AUTH_CACHE_KEY } from "@/server/const/cache";
+import { AUTH_CACHE_TTL } from "@/server/const/global";
+import { type AuthInfo, type SessionMeta } from "@/server/entity/vo/auth";
+import { type ActiveSessionVo } from "@/server/entity/vo/session";
+import { UserStatusEnum } from "@/server/enums/user-enum";
+import { parseUserAgent } from "@/server/lib/user-agent";
 
 // This module manages user sessions, device activity tracking, and multi-device revocation.
+
+async function sendSessionAnomalyAlert(
+  userId: string,
+  username: string,
+  ip?: string,
+  userAgent?: string,
+): Promise<void> {
+  if (!process.env.SECURITY_ALERT_WEBHOOK_URL) return;
+  const { sendSecurityAlertWebhook } =
+    await import("@/server/lib/security-alert");
+  await sendSecurityAlertWebhook({
+    action: "SESSION_ANOMALY",
+    username,
+    userId,
+    clientIp: ip || "unknown",
+    ipSubnet: ip && ip !== "unknown" ? ip : "unknown",
+    userAgent: userAgent || "unknown",
+    method: "password",
+  });
+}
 
 const sessionService = {
   // Read the current persisted token version for a user.
@@ -28,7 +48,11 @@ const sessionService = {
   async getRevokedUuids(userId: string): Promise<string[]> {
     try {
       const revokedKey = `revoked_uuids_${userId}`;
-      const [row] = await orm.select().from(settingTab).where(eq(settingTab.key, revokedKey)).limit(1);
+      const [row] = await orm
+        .select()
+        .from(settingTab)
+        .where(eq(settingTab.key, revokedKey))
+        .limit(1);
       if (row?.value) {
         return JSON.parse(row.value) as string[];
       }
@@ -49,12 +73,15 @@ const sessionService = {
           set: { value: val },
         });
     } catch (err) {
-      console.warn('[SESSION] Failed to persist revoked UUIDs:', err);
+      console.warn("[SESSION] Failed to persist revoked UUIDs:", err);
     }
   },
 
   // Query all active device sessions for a user, highlighting the current caller session.
-  async listActiveSessions(userId: string, currentUuid?: string): Promise<ActiveSessionVo[]> {
+  async listActiveSessions(
+    userId: string,
+    currentUuid?: string,
+  ): Promise<ActiveSessionVo[]> {
     const authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
     if (!authInfo || !authInfo.uuidList || authInfo.uuidList.length === 0) {
       return [];
@@ -68,36 +95,38 @@ const sessionService = {
     }
 
     // Map each valid UUID in uuidList to an ActiveSessionVo
-    return authInfo.uuidList.map((uuid) => {
-      const meta = sessionsMap.get(uuid);
-      const isCurrent = uuid === currentUuid;
+    return authInfo.uuidList
+      .map((uuid) => {
+        const meta = sessionsMap.get(uuid);
+        const isCurrent = uuid === currentUuid;
 
-      if (meta) {
+        if (meta) {
+          return {
+            uuid: meta.uuid,
+            ip: meta.ip,
+            userAgent: meta.userAgent,
+            deviceLabel: meta.deviceLabel,
+            deviceType: meta.deviceType,
+            createdAt: meta.createdAt,
+            lastActive: meta.lastActive,
+            isCurrent,
+          };
+        }
+
+        // Fallback for legacy UUIDs without full metadata
+        const fallbackUa = parseUserAgent(null);
         return {
-          uuid: meta.uuid,
-          ip: meta.ip,
-          userAgent: meta.userAgent,
-          deviceLabel: meta.deviceLabel,
-          deviceType: meta.deviceType,
-          createdAt: meta.createdAt,
-          lastActive: meta.lastActive,
+          uuid,
+          ip: "Unknown IP",
+          userAgent: "Web Browser",
+          deviceLabel: isCurrent ? "This Device (Active)" : fallbackUa.label,
+          deviceType: fallbackUa.deviceType,
+          createdAt: Date.now(),
+          lastActive: Date.now(),
           isCurrent,
         };
-      }
-
-      // Fallback for legacy UUIDs without full metadata
-      const fallbackUa = parseUserAgent(null);
-      return {
-        uuid,
-        ip: 'Unknown IP',
-        userAgent: 'Web Browser',
-        deviceLabel: isCurrent ? 'This Device (Active)' : fallbackUa.label,
-        deviceType: fallbackUa.deviceType,
-        createdAt: Date.now(),
-        lastActive: Date.now(),
-        isCurrent,
-      };
-    }).sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0));
+      })
+      .sort((a, b) => (b.isCurrent ? 1 : 0) - (a.isCurrent ? 1 : 0));
   },
 
   // Revoke a specific active device session by its UUID and persist to DB.
@@ -110,8 +139,12 @@ const sessionService = {
 
     const authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
     if (authInfo) {
-      const updatedUuidList = authInfo.uuidList.filter((id) => id !== targetUuid);
-      const updatedSessions = (authInfo.sessions || []).filter((s) => s.uuid !== targetUuid);
+      const updatedUuidList = authInfo.uuidList.filter(
+        (id) => id !== targetUuid,
+      );
+      const updatedSessions = (authInfo.sessions || []).filter(
+        (s) => s.uuid !== targetUuid,
+      );
 
       if (!updatedUuidList.length) {
         await cache.delete(AUTH_CACHE_KEY + userId);
@@ -121,7 +154,9 @@ const sessionService = {
           uuidList: updatedUuidList,
           sessions: updatedSessions,
         };
-        await cache.set(AUTH_CACHE_KEY + userId, updatedAuthInfo, { ttl: AUTH_CACHE_TTL });
+        await cache.set(AUTH_CACHE_KEY + userId, updatedAuthInfo, {
+          ttl: AUTH_CACHE_TTL,
+        });
       }
     }
 
@@ -129,19 +164,29 @@ const sessionService = {
   },
 
   // Revoke all other device sessions except the caller's current session.
-  async revokeOtherSessions(userId: string, currentUuid: string): Promise<boolean> {
+  async revokeOtherSessions(
+    userId: string,
+    currentUuid: string,
+  ): Promise<boolean> {
     const authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
     if (!authInfo) {
       return false;
     }
 
     const otherUuids = authInfo.uuidList.filter((id) => id !== currentUuid);
-    const updatedUuidList = authInfo.uuidList.filter((id) => id === currentUuid);
-    const updatedSessions = (authInfo.sessions || []).filter((s) => s.uuid === currentUuid);
+    const updatedUuidList = authInfo.uuidList.filter(
+      (id) => id === currentUuid,
+    );
+    const updatedSessions = (authInfo.sessions || []).filter(
+      (s) => s.uuid === currentUuid,
+    );
 
     // Persist revoked UUIDs before updating shared auth cache
     const currentRevoked = await this.getRevokedUuids(userId);
-    await this.persistRevokedUuids(userId, Array.from(new Set([...currentRevoked, ...otherUuids])));
+    await this.persistRevokedUuids(
+      userId,
+      Array.from(new Set([...currentRevoked, ...otherUuids])),
+    );
 
     const updatedAuthInfo: AuthInfo = {
       ...authInfo,
@@ -149,7 +194,9 @@ const sessionService = {
       sessions: updatedSessions,
     };
 
-    await cache.set(AUTH_CACHE_KEY + userId, updatedAuthInfo, { ttl: AUTH_CACHE_TTL });
+    await cache.set(AUTH_CACHE_KEY + userId, updatedAuthInfo, {
+      ttl: AUTH_CACHE_TTL,
+    });
 
     return true;
   },
@@ -159,13 +206,21 @@ const sessionService = {
     const authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
     const existingUuids = authInfo?.uuidList || [];
     const currentRevoked = await this.getRevokedUuids(userId);
-    await this.persistRevokedUuids(userId, Array.from(new Set([...currentRevoked, ...existingUuids])));
+    await this.persistRevokedUuids(
+      userId,
+      Array.from(new Set([...currentRevoked, ...existingUuids])),
+    );
     await cache.delete(AUTH_CACHE_KEY + userId);
     return true;
   },
 
   // Periodically update the last active timestamp of a session (throttled & guarded against concurrent revocation).
-  async touchSession(userId: string, currentUuid: string, ip?: string): Promise<void> {
+  async touchSession(
+    userId: string,
+    currentUuid: string,
+    ip?: string,
+    userAgent?: string,
+  ): Promise<void> {
     const authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
     if (!authInfo || !authInfo.sessions) {
       return;
@@ -182,20 +237,68 @@ const sessionService = {
       }
 
       const latestAuth = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
-      if (!latestAuth || !latestAuth.uuidList.includes(currentUuid) || !latestAuth.sessions) {
+      if (
+        !latestAuth ||
+        !latestAuth.uuidList.includes(currentUuid) ||
+        !latestAuth.sessions
+      ) {
         return;
       }
 
-      const latestSession = latestAuth.sessions.find((s) => s.uuid === currentUuid);
+      const latestSession = latestAuth.sessions.find(
+        (s) => s.uuid === currentUuid,
+      );
       if (!latestSession) {
         return;
       }
 
+      const ipChanged = Boolean(
+        ip &&
+        ip !== "unknown" &&
+        latestSession.ip !== "unknown" &&
+        latestSession.ip !== ip,
+      );
+      const uaChanged = Boolean(
+        userAgent &&
+        latestSession.userAgent !== "unknown" &&
+        latestSession.userAgent !== userAgent,
+      );
+      if (ipChanged || uaChanged) {
+        latestSession.anomalyCount = (latestSession.anomalyCount || 0) + 1;
+        const { logSecurityAudit } = await import("@/server/lib/audit");
+        logSecurityAudit({
+          action: "SESSION_ANOMALY",
+          userId,
+          clientIp: ip,
+          targetId: currentUuid,
+          details: {
+            ipChanged,
+            uaChanged,
+            previousIp: latestSession.ip,
+            previousUserAgent: latestSession.userAgent,
+          },
+        });
+        void sendSessionAnomalyAlert(
+          userId,
+          latestAuth.username,
+          ip,
+          userAgent,
+        );
+        if (process.env.ANOMALY_REVOKE === "true") {
+          await this.revokeSession(userId, currentUuid);
+          return;
+        }
+      }
       latestSession.lastActive = now;
-      if (ip && ip !== 'unknown') {
+      if (ip && ip !== "unknown") {
         latestSession.ip = ip;
       }
-      await cache.set(AUTH_CACHE_KEY + userId, latestAuth, { ttl: AUTH_CACHE_TTL });
+      if (userAgent) {
+        latestSession.userAgent = userAgent;
+      }
+      await cache.set(AUTH_CACHE_KEY + userId, latestAuth, {
+        ttl: AUTH_CACHE_TTL,
+      });
     }
   },
 
@@ -217,7 +320,7 @@ const sessionService = {
         status?: number;
         tokenVersion?: number;
       } | null>;
-    }
+    },
   ): Promise<{ authInfo: AuthInfo | null; userDisabled: boolean }> {
     if (!userId || !uuid) {
       return { authInfo: null, userDisabled: false };
@@ -239,13 +342,19 @@ const sessionService = {
       authInfo.rehydrated &&
       authInfo.status !== UserStatusEnum.DISABLE &&
       (authInfo.tokenVersion ?? 1) === tokenVersion &&
-      !authInfo.uuidList.includes(uuid)
+      !authInfo.uuidList.includes(uuid),
     );
 
-    if ((needsColdRehydrate || needsMultiDeviceMerge) && !options?.skipDbFallback) {
+    if (
+      (needsColdRehydrate || needsMultiDeviceMerge) &&
+      !options?.skipDbFallback
+    ) {
       const fetchUser =
         options?.loadUser ??
-        (async (id: string) => (await import('@/server/service/user-service')).userService.getById(id));
+        (async (id: string) =>
+          (await import("@/server/service/user-service")).userService.getById(
+            id,
+          ));
       const user = await fetchUser(userId);
 
       if (!user) {
@@ -266,11 +375,17 @@ const sessionService = {
       }
 
       const mergedUuids = Array.from(
-        new Set([...(authInfo?.tokenVersion === dbTokenVersion ? authInfo.uuidList : []), uuid])
+        new Set([
+          ...(authInfo?.tokenVersion === dbTokenVersion
+            ? authInfo.uuidList
+            : []),
+          uuid,
+        ]),
       ).slice(-10);
 
       const existingSessions =
-        authInfo?.tokenVersion === dbTokenVersion && Array.isArray(authInfo.sessions)
+        authInfo?.tokenVersion === dbTokenVersion &&
+        Array.isArray(authInfo.sessions)
           ? authInfo.sessions
           : [];
       const nowTs = Date.now();
@@ -282,10 +397,10 @@ const sessionService = {
               uuid,
               lastActive: nowTs,
               createdAt: nowTs,
-              ip: 'unknown',
-              userAgent: 'Restored session',
-              deviceLabel: 'Restored session',
-              deviceType: 'unknown' as const,
+              ip: "unknown",
+              userAgent: "Restored session",
+              deviceLabel: "Restored session",
+              deviceType: "unknown" as const,
             },
           ].slice(-10);
 
@@ -300,7 +415,9 @@ const sessionService = {
         sessions: mergedSessions,
         rehydrated: true,
       };
-      await cache.set(AUTH_CACHE_KEY + userId, authInfo, { ttl: AUTH_CACHE_TTL }).catch(() => {});
+      await cache
+        .set(AUTH_CACHE_KEY + userId, authInfo, { ttl: AUTH_CACHE_TTL })
+        .catch(() => {});
     }
 
     const cachedTokenVersion = authInfo?.tokenVersion ?? 1;
@@ -316,10 +433,15 @@ const sessionService = {
       };
     }
 
-    const idleTimeoutMs = options?.idleTimeoutMs ?? (Number(process.env.SESSION_IDLE_TIMEOUT_MS) || (24 * 60 * 60 * 1000));
+    const idleTimeoutMs =
+      options?.idleTimeoutMs ??
+      (Number(process.env.SESSION_IDLE_TIMEOUT_MS) || 24 * 60 * 60 * 1000);
     if (authInfo.sessions && authInfo.sessions.length > 0) {
       const activeSession = authInfo.sessions.find((s) => s.uuid === uuid);
-      if (activeSession?.lastActive && (Date.now() - activeSession.lastActive > idleTimeoutMs)) {
+      if (
+        activeSession?.lastActive &&
+        Date.now() - activeSession.lastActive > idleTimeoutMs
+      ) {
         this.revokeSession(authInfo.userId, uuid).catch(() => {});
         return { authInfo: null, userDisabled: false };
       }
