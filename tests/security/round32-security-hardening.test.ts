@@ -194,12 +194,14 @@ describe('Round 32 Security Hardening Suite', () => {
       const securitySrc = fs.readFileSync(path.join(ROOT, 'src/server/security/security.ts'), 'utf8');
       const csrfSrc = fs.readFileSync(path.join(ROOT, 'src/server/security/csrf.ts'), 'utf8');
       const webauthnApiSrc = fs.readFileSync(path.join(ROOT, 'src/server/api/webauthn-api.ts'), 'utf8');
+      const systemPaths = securitySrc.match(/const SYSTEM_PATHS = \[([\s\S]*?)\];/)?.[1] ?? '';
 
-      assert.ok(securitySrc.includes("'/webauthn/register'"));
-      assert.ok(securitySrc.includes("'/webauthn/credentials'"));
-      assert.ok(securitySrc.includes("'/webauthn/login'"));
-      assert.ok(csrfSrc.includes("'/webauthn/register/verify'"));
-      assert.ok(csrfSrc.includes("'/webauthn/credential/delete'"));
+      assert.match(systemPaths, /["']\/webauthn\/register["']/);
+      assert.match(systemPaths, /["']\/webauthn\/credentials["']/);
+      assert.match(systemPaths, /["']\/webauthn\/credential["']/);
+      assert.doesNotMatch(systemPaths, /["']\/webauthn\/login["']/);
+      assert.match(csrfSrc, /["']\/webauthn\/register\/verify["']/);
+      assert.match(csrfSrc, /["']\/webauthn\/credential\/delete["']/);
       assert.ok(webauthnApiSrc.includes('sudoService.requireSudo'));
     });
   });
