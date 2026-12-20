@@ -10,11 +10,18 @@ import { apiCors } from '../security/cors';
 import { botBlocker } from '../security/bot-blocker';
 import { i18nMiddleware, t } from '@/server/i18n';
 import type { HonoEnv } from './type';
+import { createRequestCorrelationId, runWithRequestCorrelation } from '@/server/lib/request-correlation';
 
 // This module creates Hono App and registers common middleware, compression, and error handling.
 
 export function createHonoApp() {
   const instance = new Hono<HonoEnv>().basePath('/api');
+
+  instance.use('*', async (c, next) => {
+    const requestId = createRequestCorrelationId(c.req.header('x-request-id'));
+    c.header('x-request-id', requestId);
+    await runWithRequestCorrelation(requestId, next);
+  });
 
   // Layered Request Body Limits: 250MB for binary uploads, 128KB for telemetry/CSP, and 2MB for standard JSON APIs (Anti-DoS & Memory Defense)
   instance.use('*', async (c, next) => {

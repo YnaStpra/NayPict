@@ -10,12 +10,17 @@ export const fileTab = pgTable(
     type: integer('type').notNull(),
     fileType: text('file_type').notNull(),
     size: integer('size').notNull(),
+    integrityManifest: text('integrity_manifest'),
   },
   (table) => [
     index('idx_file_photo_type').on(table.photoId, table.type),
   ]
 );
 
-export type File = typeof fileTab.$inferSelect;
-export type FileInto = typeof fileTab.$inferInsert;
+export type File = Omit<typeof fileTab.$inferSelect, 'integrityManifest'> & {
+  integrityManifest?: string | null;
+};
+export type FileInto = Omit<typeof fileTab.$inferInsert, 'integrityManifest'> & {
+  integrityManifest?: string | null;
+};
 

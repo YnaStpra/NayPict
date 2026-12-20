@@ -6,7 +6,7 @@ import { insightsService } from '@/server/service/insights-service';
 import result from '@/server/model/result';
 import { timingSafeEqual } from '@/server/lib/crypto';
 import { getClientIp } from '@/server/lib/ip';
-import { logSecurityAudit } from '@/server/lib/audit';
+import { logSecurityAudit, purgeExpiredSecurityAuditLogs } from '@/server/lib/audit';
 import { cronRateLimiter } from '@/server/lib/rate-limiter';
 import type { HonoEnv } from '@/server/hono/type';
 
@@ -50,6 +50,7 @@ export function registerCronApi(app: Hono<HonoEnv>) {
         cache.clearExpired(),
         analyticsService.cleanStaleSessions(90),
         insightsService.cleanStaleViews(90),
+        purgeExpiredSecurityAuditLogs(),
       ]);
 
       return c.json(result.ok({ message: 'Cleanup completed successfully.' }));

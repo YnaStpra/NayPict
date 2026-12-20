@@ -1,4 +1,4 @@
-import { count, desc, eq, inArray, sum } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, sum } from 'drizzle-orm';
 import { createId } from '@/server/lib/id';
 import { photoTab } from '@/server/entity/photo';
 import { type Storage, type StorageInto, storageTab } from '@/server/entity/storage';
@@ -101,15 +101,38 @@ function getStorageMasterKey(): string {
   return key;
 }
 
+function getStoragePreviousKeys(activeKey: string): string[] {
+  return [
+    process.env.STORAGE_ENCRYPTION_KEY_PREVIOUS?.trim(),
+    process.env.JWT_SECRET_PREVIOUS?.trim(),
+    process.env.STORAGE_ENCRYPTION_KEY ? process.env.JWT_SECRET?.trim() : undefined,
+  ].filter((key): key is string => Boolean(key && key !== activeKey));
+}
+
 // Decrypt stored S3/R2 access credentials fail-closed while preserving unencrypted legacy values.
 async function decryptStorageCredentials(storage: Storage): Promise<Storage> {
   const masterKey = getStorageMasterKey();
+  const fallbackSecretKeys = getStoragePreviousKeys(masterKey);
+  let usedPreviousKey = false;
+  const onFallbackKeyUsed = () => { usedPreviousKey = true; };
   const accessKey = storage.accessKey
-    ? await decryptData(storage.accessKey, masterKey, { failClosed: true, scope: 'storage' })
+    ? await decryptData(storage.accessKey, masterKey, { failClosed: true, scope: 'storage', fallbackSecretKeys, onFallbackKeyUsed })
     : storage.accessKey;
   const secretKey = storage.secretKey
-    ? await decryptData(storage.secretKey, masterKey, { failClosed: true, scope: 'storage' })
+    ? await decryptData(storage.secretKey, masterKey, { failClosed: true, scope: 'storage', fallbackSecretKeys, onFallbackKeyUsed })
     : storage.secretKey;
+  if (usedPreviousKey) {
+    const conditions = [eq(storageTab.storageId, storage.storageId)];
+    conditions.push(storage.accessKey ? eq(storageTab.accessKey, storage.accessKey) : isNull(storageTab.accessKey));
+    conditions.push(storage.secretKey ? eq(storageTab.secretKey, storage.secretKey) : isNull(storageTab.secretKey));
+    await orm.update(storageTab).set({
+      accessKey: accessKey ? await encryptData(accessKey, masterKey, { scope: 'storage' }) : null,
+      secretKey: secretKey ? await encryptData(secretKey, masterKey, { scope: 'storage' }) : null,
+    }).where(and(...conditions)).catch((err) => {
+      console.warn('[STORAGE] Failed to re-encrypt credentials with the active key:', err instanceof Error ? err.message : String(err));
+    });
+    await cache.delete(STORAGE_LIST_CACHE_KEY).catch(() => {});
+  }
   return {
     ...storage,
     accessKey,

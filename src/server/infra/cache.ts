@@ -144,6 +144,15 @@ const dbCache = {
     await orm.delete(cacheTab).where(eq(cacheTab.key, key))
   },
 
+  async deleteIfValue(key: string, value: unknown): Promise<boolean> {
+    const serialized = JSON.stringify(value)
+    const deleted = await orm
+      .delete(cacheTab)
+      .where(and(eq(cacheTab.key, key), eq(cacheTab.value, serialized)))
+      .returning({ key: cacheTab.key })
+    return deleted.length > 0
+  },
+
   // Delete all expired caches.
   async clearExpired(): Promise<void> {
     const now = Math.floor(Date.now() / 1000)
@@ -214,6 +223,21 @@ const cache = {
       await redisClient.command(['DEL', key])
     }
     return dbCache.delete(key)
+  },
+
+  async deleteIfValue(key: string, value: unknown): Promise<boolean> {
+    if (redisClient) {
+      const serialized = JSON.stringify(value)
+      const result = await redisClient.command<number>([
+        'EVAL',
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        1,
+        key,
+        serialized,
+      ])
+      if (result !== null) return result === 1
+    }
+    return dbCache.deleteIfValue(key, value)
   },
 
   // Delete all expired caches.

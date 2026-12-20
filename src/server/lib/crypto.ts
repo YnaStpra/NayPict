@@ -202,7 +202,12 @@ export async function encryptData(
 export async function decryptData(
   cipherText: string,
   secretKey: string,
-  options?: { failClosed?: boolean; scope?: string }
+  options?: {
+    failClosed?: boolean;
+    scope?: string;
+    fallbackSecretKeys?: string[];
+    onFallbackKeyUsed?: () => void;
+  }
 ): Promise<string> {
   if (!cipherText || (!cipherText.startsWith('enc:v1:') && !cipherText.startsWith('enc:v2:'))) {
     return cipherText;
@@ -223,39 +228,49 @@ export async function decryptData(
   const iv = new Uint8Array(ivHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || []);
   const cipherBytes = new Uint8Array(cipherHex.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || []);
 
-  try {
-    const enc = new TextEncoder();
-    let cryptoKey: CryptoKey;
+  const candidateKeys = Array.from(new Set([
+    secretKey,
+    ...(options?.fallbackSecretKeys || []),
+  ].filter((key) => typeof key === 'string' && key.length > 0)));
+  for (let keyIndex = 0; keyIndex < candidateKeys.length; keyIndex++) {
+    const candidateKey = candidateKeys[keyIndex];
+    try {
+      const enc = new TextEncoder();
+      let cryptoKey: CryptoKey;
 
-    if (isV2) {
-      if (!options?.scope) {
-        throw new Error('Domain scope required to decrypt enc:v2 payload');
+      if (isV2) {
+        if (!options?.scope) {
+          throw new Error('Domain scope required to decrypt enc:v2 payload');
+        }
+        cryptoKey = await deriveScopedAesKey(candidateKey, options.scope, 'decrypt');
+      } else {
+        const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(candidateKey));
+        cryptoKey = await crypto.subtle.importKey(
+          'raw',
+          keyDigest,
+          { name: 'AES-GCM' },
+          false,
+          ['decrypt']
+        );
       }
-      cryptoKey = await deriveScopedAesKey(secretKey, options.scope, 'decrypt');
-    } else {
-      const keyDigest = await crypto.subtle.digest('SHA-256', enc.encode(secretKey));
-      cryptoKey = await crypto.subtle.importKey(
-        'raw',
-        keyDigest,
-        { name: 'AES-GCM' },
-        false,
-        ['decrypt']
+
+      const decryptedBuffer = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv },
+        cryptoKey,
+        cipherBytes
       );
-    }
 
-    const decryptedBuffer = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
-      cryptoKey,
-      cipherBytes
-    );
-
-    return new TextDecoder().decode(decryptedBuffer);
-  } catch (err) {
-    console.warn('[CRYPTO] AES-256-GCM payload decryption failed (tampered data or wrong key):', err);
-    if (options?.failClosed) {
-      throw new Error('AES-256-GCM payload decryption failed: invalid key or tampered ciphertext');
+      const plaintext = new TextDecoder().decode(decryptedBuffer);
+      if (keyIndex > 0) options?.onFallbackKeyUsed?.();
+      return plaintext;
+    } catch {
+      // Try the explicitly configured previous key before failing closed.
     }
-    return cipherText;
   }
+
+  if (options?.failClosed) {
+    throw new Error('AES-256-GCM payload decryption failed: invalid key or tampered ciphertext');
+  }
+  return cipherText;
 }
 

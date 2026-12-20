@@ -12,6 +12,7 @@ export const securityAuditTab = pgTable(
     clientIp: text('client_ip').notNull(),
     targetId: text('target_id'),
     severity: text('severity').notNull(),
+    requestId: text('request_id'),
     details: text('details'),
   },
   (table) => [

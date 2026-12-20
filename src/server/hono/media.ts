@@ -37,6 +37,8 @@ import {
   stripGpsFromOriginalDownload,
 } from "@/server/lib/exif-privacy";
 import { verifySignedDownloadToken } from "@/server/lib/download-token";
+import { verifyObjectIntegrityManifest } from "@/server/lib/object-integrity";
+import { logSecurityAudit } from "@/server/lib/audit";
 import { isMediaCacheable } from "@/server/security/media-cache-policy";
 import type { HonoEnv } from "./type";
 
@@ -81,6 +83,9 @@ interface CachedMediaFileRow {
   fileType: string | null;
   name: string;
   photoId: string;
+  checksum: string | null;
+  size: number;
+  integrityManifest: string | null;
   storageId: string | null;
   allowDownload: number;
   status: number;
@@ -101,6 +106,9 @@ async function getPhotoFile(key: string) {
       fileType: fileTab.fileType,
       name: photoTab.name,
       photoId: photoTab.photoId,
+      checksum: photoTab.checksum,
+      size: fileTab.size,
+      integrityManifest: fileTab.integrityManifest,
       storageId: photoTab.storageId,
       allowDownload: photoTab.allowDownload,
       status: photoTab.status,
@@ -264,6 +272,37 @@ media.get("*", async (c: Context, next: Next) => {
           },
         );
       }
+    }
+  }
+
+  if (photoFile.type === FileTypeEnum.ORIGINAL) {
+    const stored = await storage.head(photoFile.key, photoFile.storageId);
+    const metadataManifest = stored.metadata?.["x-naypict-integrity"];
+    const manifest = photoFile.integrityManifest || metadataManifest;
+    if (
+      manifest &&
+      (!photoFile.checksum ||
+        stored.size !== photoFile.size ||
+        (photoFile.integrityManifest && metadataManifest && photoFile.integrityManifest !== metadataManifest) ||
+        !verifyObjectIntegrityManifest({
+          key: photoFile.key,
+          checksum: photoFile.checksum,
+          size: photoFile.size,
+          type: photoFile.fileType || "application/octet-stream",
+          manifest,
+        }))
+    ) {
+      logSecurityAudit({
+        action: "OBJECT_INTEGRITY_FAILED",
+        userId,
+        targetId: photoFile.photoId,
+        details: { key: photoFile.key },
+      });
+      return c.json(
+        { code: 502, error: "OBJECT_INTEGRITY_FAILED", message: "Media integrity verification failed." },
+        502,
+        { "Cache-Control": "no-store, private" },
+      );
     }
   }
 

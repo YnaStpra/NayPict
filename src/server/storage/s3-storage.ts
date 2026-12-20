@@ -468,7 +468,12 @@ class S3StorageStrategy implements StorageStrategy {
   }
 
   // Check if an object exists in S3 / Cloudflare R2 and retrieve size/type.
-  async head(key: string, storage: Storage): Promise<{ exists: boolean; size?: number; contentType?: string }> {
+  async head(key: string, storage: Storage): Promise<{
+    exists: boolean;
+    size?: number;
+    contentType?: string;
+    metadata?: Record<string, string>;
+  }> {
     const client = this.createClient(storage);
     const bucket = storage.bucket?.trim();
 
@@ -488,6 +493,7 @@ class S3StorageStrategy implements StorageStrategy {
         exists: true,
         size: res.ContentLength,
         contentType: res.ContentType,
+        metadata: res.Metadata,
       };
     } catch (err: unknown) {
       const errorObj = err as { name?: string; $metadata?: { httpStatusCode?: number } };

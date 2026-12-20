@@ -23,15 +23,26 @@ interface TotpUserData {
 const BACKUP_CODE_HKDF_SALT = Buffer.from('naypict:totp-backup-salt:v2', 'utf8');
 const BACKUP_CODE_HKDF_INFO = Buffer.from('naypict:totp-backup-hmac:v2', 'utf8');
 
-function getBackupCodeHmacKey(): Buffer {
-  const master = process.env.TOTP_ENCRYPTION_KEY?.trim() || process.env.JWT_SECRET?.trim();
-  if (!master) {
+function getBackupCodeHmacKeys(): Buffer[] {
+  const masters = Array.from(new Set([
+    process.env.TOTP_ENCRYPTION_KEY?.trim(),
+    process.env.TOTP_ENCRYPTION_KEY_PREVIOUS?.trim(),
+    process.env.JWT_SECRET?.trim(),
+    process.env.JWT_SECRET_PREVIOUS?.trim(),
+  ].filter((value): value is string => Boolean(value))));
+  if (!masters.length) {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('FATAL: [SECURITY] TOTP_ENCRYPTION_KEY or JWT_SECRET must be configured in production.');
     }
   }
-  const effectiveMaster = master || 'dev-totp-backup-fallback';
-  return Buffer.from(crypto.hkdfSync('sha256', Buffer.from(effectiveMaster, 'utf8'), BACKUP_CODE_HKDF_SALT, BACKUP_CODE_HKDF_INFO, 32));
+  const effectiveMasters = masters.length ? masters : ['dev-totp-backup-fallback'];
+  return effectiveMasters.map((master) => Buffer.from(
+    crypto.hkdfSync('sha256', Buffer.from(master, 'utf8'), BACKUP_CODE_HKDF_SALT, BACKUP_CODE_HKDF_INFO, 32),
+  ));
+}
+
+function getBackupCodeHmacKey(): Buffer {
+  return getBackupCodeHmacKeys()[0];
 }
 
 function hashBackupCodeKeyed(cleanCode: string): string {
@@ -58,6 +69,14 @@ function getEncryptionKey(): string {
     throw new Error('FATAL: [SECURITY] TOTP_ENCRYPTION_KEY or JWT_SECRET must be configured in environment to securely encrypt 2FA secrets.');
   }
   return key;
+}
+
+function getEncryptionFallbackKeys(activeKey: string): string[] {
+  return [
+    process.env.TOTP_ENCRYPTION_KEY_PREVIOUS?.trim(),
+    process.env.JWT_SECRET_PREVIOUS?.trim(),
+    process.env.TOTP_ENCRYPTION_KEY ? process.env.JWT_SECRET?.trim() : undefined,
+  ].filter((key): key is string => Boolean(key && key !== activeKey));
 }
 
 const totpService = {
@@ -94,7 +113,26 @@ const totpService = {
 
     if (data.secret) {
       try {
-        data.secret = await decryptData(data.secret, getEncryptionKey(), { failClosed: true, scope: 'totp' });
+        const encryptionKey = getEncryptionKey();
+        let usedPreviousKey = false;
+        data.secret = await decryptData(data.secret, encryptionKey, {
+          failClosed: true,
+          scope: 'totp',
+          fallbackSecretKeys: getEncryptionFallbackKeys(encryptionKey),
+          onFallbackKeyUsed: () => { usedPreviousKey = true; },
+        });
+        if (usedPreviousKey) {
+          const updatedData = {
+            ...data,
+            secret: await encryptData(data.secret, encryptionKey, { scope: 'totp' }),
+          };
+          await orm.update(settingTab)
+            .set({ value: JSON.stringify(updatedData) })
+            .where(and(eq(settingTab.key, key), eq(settingTab.value, row.value)))
+            .catch((err) => {
+              console.warn('[TOTP] Failed to re-encrypt secret with the active key:', err instanceof Error ? err.message : String(err));
+            });
+        }
       } catch {
         if (data.enabled) {
           throw new BizError('totp.decryptionFailed', 500);
@@ -321,6 +359,9 @@ const totpService = {
     const cleanCode = code.trim().toLowerCase();
     const keyedHashHex = hashBackupCodeKeyed(cleanCode);
     const keyedHashBuf = Buffer.from(keyedHashHex, 'hex');
+    const previousKeyHashBuffers = getBackupCodeHmacKeys()
+      .slice(1)
+      .map((keyValue) => crypto.createHmac('sha256', keyValue).update(cleanCode).digest());
     const legacyHashBuf = crypto.createHash('sha256').update(cleanCode).digest();
     const key = this.getSettingKey(userId);
 
@@ -343,6 +384,7 @@ const totpService = {
           const storedHashBuf = Buffer.from(storedHashHex, 'hex');
           if (
             (storedHashBuf.length === keyedHashBuf.length && crypto.timingSafeEqual(storedHashBuf, keyedHashBuf)) ||
+            previousKeyHashBuffers.some((candidate) => storedHashBuf.length === candidate.length && crypto.timingSafeEqual(storedHashBuf, candidate)) ||
             (storedHashBuf.length === legacyHashBuf.length && crypto.timingSafeEqual(storedHashBuf, legacyHashBuf))
           ) {
             matchedIndex = i;

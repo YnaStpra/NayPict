@@ -1,7 +1,8 @@
-import { and, desc, eq, ilike } from 'drizzle-orm';
+import { and, desc, eq, ilike, lt } from 'drizzle-orm';
 import { cache } from '@/server/infra/cache';
 import { orm, readOrm } from '@/server/infra/db';
 import { securityAuditTab } from '@/server/entity/security-audit';
+import { getRequestCorrelationId } from '@/server/lib/request-correlation';
 
 // This module provides structured security audit logging with durable PostgreSQL append-only persistence and in-memory fallback.
 
@@ -10,6 +11,7 @@ export interface SecurityAuditEntry {
   userId?: string | null;
   clientIp?: string;
   targetId?: string | null;
+  requestId?: string;
   details?: Record<string, unknown>;
 }
 
@@ -20,6 +22,7 @@ export interface SecurityAuditRecord {
   userId: string;
   clientIp: string;
   targetId?: string;
+  requestId?: string;
   severity: 'INFO' | 'WARNING' | 'CRITICAL';
   details?: Record<string, unknown>;
 }
@@ -108,6 +111,7 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
       userId: entry.userId || 'anonymous',
       clientIp: entry.clientIp || 'unknown',
       targetId: entry.targetId ?? undefined,
+      requestId: entry.requestId || getRequestCorrelationId(),
       severity: determineSeverity(entry.action),
       details: cleanDetails,
     };
@@ -130,6 +134,7 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
           clientIp: record.clientIp,
           targetId: record.targetId ?? null,
           severity: record.severity,
+          requestId: record.requestId ?? null,
           details: cleanDetails ? JSON.stringify(cleanDetails) : null,
         })
         .onConflictDoNothing()
@@ -213,6 +218,7 @@ export async function getRecentAuditLogs(options?: {
           userId: row.userId,
           clientIp: row.clientIp,
           targetId: row.targetId ?? undefined,
+          requestId: row.requestId ?? undefined,
           severity: (row.severity as SecurityAuditRecord['severity']) || 'INFO',
           details: parsedDetails,
         };
@@ -254,4 +260,20 @@ export async function getRecentAuditLogs(options?: {
 // Clear in-memory audit logs (used in automated testing)
 export function clearMemoryAuditLogs(): void {
   memoryAuditLogs = [];
+}
+
+export async function purgeExpiredSecurityAuditLogs(retentionDays = Number(process.env.AUDIT_LOG_RETENTION_DAYS) || 90): Promise<number> {
+  if (!isDbAuditPersistenceEnabled()) return 0;
+  const cutoff = new Date(Date.now() - Math.max(1, retentionDays) * 86400 * 1000).toISOString();
+  const result = await orm
+    .delete(securityAuditTab)
+    .where(lt(securityAuditTab.timestamp, cutoff))
+    .returning({ id: securityAuditTab.id });
+  if (result.length > 0) {
+    logSecurityAudit({
+      action: 'AUDIT_LOG_RETENTION_PURGE',
+      details: { deletedCount: result.length, retentionDays: Math.max(1, retentionDays) },
+    });
+  }
+  return result.length;
 }

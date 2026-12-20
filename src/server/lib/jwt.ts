@@ -63,10 +63,29 @@ async function verifyLoginToken(token: string | undefined): Promise<LoginTokenPa
   }
 
   try {
+    let payload: LoginTokenPayload | null = null;
     const derivedKey = deriveJwtSigningKey(rawSecret);
-    const payload = await verify(token, derivedKey, 'HS256');
+    try {
+      payload = await verify(token, derivedKey, 'HS256') as LoginTokenPayload;
+    } catch {
+      const previousSecret = process.env.JWT_SECRET_PREVIOUS?.trim();
+      const previousExpiresAt = Date.parse(process.env.JWT_SECRET_PREVIOUS_EXPIRES_AT || '');
+      if (
+        previousSecret &&
+        previousSecret !== rawSecret &&
+        previousSecret.length >= 32 &&
+        Number.isFinite(previousExpiresAt) &&
+        Date.now() < previousExpiresAt
+      ) {
+        const previousKey = deriveJwtSigningKey(previousSecret);
+        payload = await verify(token, previousKey, 'HS256') as LoginTokenPayload;
+      } else {
+        throw new Error('invalid signature');
+      }
+    }
 
     if (
+      !payload ||
       typeof payload.userId !== 'string'
       || typeof payload.uuid !== 'string'
       || typeof payload.tokenVersion !== 'number'

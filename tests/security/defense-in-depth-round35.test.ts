@@ -196,7 +196,7 @@ describe("Defense-in-Depth Hardening Round 35 Suite", () => {
         "utf8",
       );
       assert.ok(dockerPublish.includes("aquasecurity/trivy-action@"));
-      assert.ok(dockerPublish.includes("severity: 'CRITICAL,HIGH'"));
+      assert.match(dockerPublish, /severity:\s*["']CRITICAL,HIGH["']/);
       assert.ok(
         dockerPublish.indexOf("trivy-action") <
           dockerPublish.indexOf("docker push"),

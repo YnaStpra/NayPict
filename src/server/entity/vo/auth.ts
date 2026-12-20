@@ -8,6 +8,7 @@ export interface SessionMeta {
   deviceType: 'desktop' | 'mobile' | 'tablet' | 'unknown'
   createdAt: number
   lastActive: number
+  anomalyCount?: number
 }
 
 interface AuthInfo {

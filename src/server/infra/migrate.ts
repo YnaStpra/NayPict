@@ -290,14 +290,22 @@ export async function migrate(): Promise<void> {
           "client_ip" text NOT NULL,
           "target_id" text,
           "severity" text NOT NULL,
+          "request_id" text,
           "details" text
         );
       `;
+      await sql`ALTER TABLE "security_audit_log" ADD COLUMN IF NOT EXISTS "request_id" text;`;
       await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_timestamp" ON "security_audit_log" ("timestamp");`;
       await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_action" ON "security_audit_log" ("action");`;
       await sql`CREATE INDEX IF NOT EXISTS "idx_security_audit_severity" ON "security_audit_log" ("severity");`;
     } catch (auditErr) {
       console.warn('[MIGRATE] Error ensuring security_audit_log table:', auditErr);
+    }
+
+    try {
+      await sql`ALTER TABLE "file" ADD COLUMN IF NOT EXISTS "integrity_manifest" text;`;
+    } catch (integrityErr) {
+      console.warn('[MIGRATE] Error ensuring file integrity manifest column:', integrityErr);
     }
 
     // Ensure WebAuthn Passkey credentials table exists in PostgreSQL.

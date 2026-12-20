@@ -12,6 +12,25 @@ import { parseUserAgent } from '@/server/lib/user-agent';
 
 // This module manages user sessions, device activity tracking, and multi-device revocation.
 
+async function sendSessionAnomalyAlert(
+  userId: string,
+  username: string,
+  ip?: string,
+  userAgent?: string,
+): Promise<void> {
+  if (!process.env.SECURITY_ALERT_WEBHOOK_URL) return;
+  const { sendSecurityAlertWebhook } = await import('@/server/lib/security-alert');
+  await sendSecurityAlertWebhook({
+    action: 'SESSION_ANOMALY',
+    username,
+    userId,
+    clientIp: ip || 'unknown',
+    ipSubnet: ip && ip !== 'unknown' ? ip : 'unknown',
+    userAgent: userAgent || 'unknown',
+    method: 'password',
+  });
+}
+
 const sessionService = {
   // Read the current persisted token version for a user.
   async getTokenVersion(userId: string): Promise<number | null> {
@@ -165,7 +184,7 @@ const sessionService = {
   },
 
   // Periodically update the last active timestamp of a session (throttled & guarded against concurrent revocation).
-  async touchSession(userId: string, currentUuid: string, ip?: string): Promise<void> {
+  async touchSession(userId: string, currentUuid: string, ip?: string, userAgent?: string): Promise<void> {
     const authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
     if (!authInfo || !authInfo.sessions) {
       return;
@@ -191,9 +210,30 @@ const sessionService = {
         return;
       }
 
+      const ipChanged = Boolean(ip && ip !== 'unknown' && latestSession.ip !== 'unknown' && latestSession.ip !== ip);
+      const uaChanged = Boolean(userAgent && latestSession.userAgent !== 'unknown' && latestSession.userAgent !== userAgent);
+      if (ipChanged || uaChanged) {
+        latestSession.anomalyCount = (latestSession.anomalyCount || 0) + 1;
+        const { logSecurityAudit } = await import('@/server/lib/audit');
+        logSecurityAudit({
+          action: 'SESSION_ANOMALY',
+          userId,
+          clientIp: ip,
+          targetId: currentUuid,
+          details: { ipChanged, uaChanged, previousIp: latestSession.ip, previousUserAgent: latestSession.userAgent },
+        });
+        void sendSessionAnomalyAlert(userId, latestAuth.username, ip, userAgent);
+        if (process.env.ANOMALY_REVOKE === 'true') {
+          await this.revokeSession(userId, currentUuid);
+          return;
+        }
+      }
       latestSession.lastActive = now;
       if (ip && ip !== 'unknown') {
         latestSession.ip = ip;
+      }
+      if (userAgent) {
+        latestSession.userAgent = userAgent;
       }
       await cache.set(AUTH_CACHE_KEY + userId, latestAuth, { ttl: AUTH_CACHE_TTL });
     }

@@ -216,10 +216,16 @@ const backupService = {
 
   // Safely decrypt and decompress a backup snapshot with decompression bomb (Zip Bomb) guard
   async readEncryptedBackup(backupBuffer: Buffer, password?: string): Promise<any> {
-    const configuredSecret = process.env.BACKUP_ENCRYPTION_KEY?.trim() || process.env.JWT_SECRET?.trim();
     const hasExplicitPassword = Boolean(password && password.trim());
-    const secret = hasExplicitPassword ? password!.trim() : configuredSecret;
-    if (!secret) {
+    const secrets = hasExplicitPassword
+      ? [password!.trim()]
+      : Array.from(new Set([
+          process.env.BACKUP_ENCRYPTION_KEY?.trim(),
+          process.env.BACKUP_ENCRYPTION_KEY_PREVIOUS?.trim(),
+          process.env.JWT_SECRET?.trim(),
+          process.env.JWT_SECRET_PREVIOUS?.trim(),
+        ].filter((value): value is string => Boolean(value))));
+    if (!secrets.length) {
       throw new BizError('backup.secretRequired');
     }
 
@@ -246,14 +252,19 @@ const backupService = {
     offset += 16;
     const encryptedPayload = backupBuffer.subarray(offset);
 
-    const key = await deriveBackupAesKey(secret, salt, isV2, hasExplicitPassword);
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(authTag);
-
-    let compressedBuffer: Buffer;
-    try {
-      compressedBuffer = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
-    } catch {
+    let compressedBuffer: Buffer | undefined;
+    for (const secret of secrets) {
+      try {
+        const key = await deriveBackupAesKey(secret, salt, isV2, hasExplicitPassword);
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+        decipher.setAuthTag(authTag);
+        compressedBuffer = Buffer.concat([decipher.update(encryptedPayload), decipher.final()]);
+        break;
+      } catch {
+        // Continue through the explicitly configured current/previous key ring.
+      }
+    }
+    if (!compressedBuffer) {
       throw new BizError('backup.decryptionFailed');
     }
 

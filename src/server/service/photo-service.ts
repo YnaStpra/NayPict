@@ -112,6 +112,12 @@ import {
   scanPhotoBufferForPolyglot,
   sanitizeFileName,
 } from "@/server/lib/photo-sanitizer";
+import { createObjectIntegrityManifest } from "@/server/lib/object-integrity";
+import {
+  shouldQuarantineUpload,
+  validateImageDimensions,
+} from "@/server/lib/upload-policy";
+import { logSecurityAudit } from "@/server/lib/audit";
 import { readPhotoExifFromBuffer } from "@/server/lib/photo-exif";
 import { type Exif, exifTab } from "@/server/entity/exif";
 import { exifService } from "@/server/service/exif-service";
@@ -1896,7 +1902,7 @@ const photoService = {
     });
     const activeStorageId = fileStorage.storageId;
 
-    const { buffer, name, type } = await this.readPhotoUpload(file);
+    const { buffer, name, type } = await this.readPhotoUpload(file, userId);
     const checksum = await fileChecksum(new Blob([new Uint8Array(buffer)]));
     const images = await processPhotoImages(buffer, type);
 
@@ -1988,9 +1994,16 @@ const photoService = {
       : ".webp";
     const thumbnail = buildThumbnailKey(checksum, photoId, thumbnailExt);
 
+    const integrityManifest = createObjectIntegrityManifest({
+      key,
+      checksum,
+      size: finalBuffer.length,
+      type: finalType,
+    });
     const originalMetadata = [
       ["Cache-Control", "private, max-age=604800"],
       ["Content-Disposition", buildContentDisposition(name)],
+      ["X-NayPict-Integrity", integrityManifest],
     ];
     const derivativeCacheMetadata = [
       ["Cache-Control", "public, max-age=31536000, immutable"],
@@ -2051,6 +2064,7 @@ const photoService = {
         type: FileTypeEnum.ORIGINAL,
         fileType: finalType,
         size: finalSize,
+        integrityManifest,
       },
       {
         fileId: createId(),
@@ -2181,6 +2195,16 @@ const photoService = {
       if (!headCheck.exists) {
         throw new BizError("photo.uploadFailed", 400);
       }
+      if (headCheck.size !== undefined && headCheck.size !== size) {
+        await cleanupUnusedKeys([key, cleanVideoThumbKey], videoStorage.storageId).catch(() => {});
+        logSecurityAudit({
+          action: "UPLOAD_QUARANTINE_BLOCKED",
+          userId,
+          targetId: key,
+          details: { reason: "size_mismatch", expectedSize: size, actualSize: headCheck.size },
+        });
+        throw new BizError("photo.uploadQuarantined", 400);
+      }
       if (headCheck.size && headCheck.size > 2 * 1024 * 1024 * 1024) {
         throw new BizError("photo.fileTooLarge");
       }
@@ -2290,6 +2314,12 @@ const photoService = {
       takenTime ||
       (lastModified > 0 ? new Date(lastModified).toISOString() : now);
     const typeDesc = finalType.split("/").pop()?.toUpperCase() || "MP4";
+    const integrityManifest = createObjectIntegrityManifest({
+      key,
+      checksum,
+      size,
+      type: finalType,
+    });
 
     const [photo] = await orm
       .insert(photoTab)
@@ -2319,6 +2349,7 @@ const photoService = {
       type: number;
       fileType: string;
       size: number;
+      integrityManifest?: string;
     }[] = [
       {
         fileId: createId(),
@@ -2327,6 +2358,7 @@ const photoService = {
         type: FileTypeEnum.ORIGINAL,
         fileType: finalType,
         size,
+        integrityManifest,
       },
     ];
     if (previewKey) {
@@ -2551,6 +2583,19 @@ const photoService = {
     const photoStorage = await resolveTargetStorage(storageId, {
       requireEnabled: true,
     });
+    const cleanupRejectedUpload = () =>
+      cleanupUnusedKeys([key, previewKey, thumbnailKey], photoStorage.storageId);
+
+    if (!validateImageDimensions(width, height)) {
+      await cleanupRejectedUpload().catch(() => {});
+      logSecurityAudit({
+        action: "UPLOAD_QUARANTINE_BLOCKED",
+        userId,
+        targetId: key,
+        details: { reason: "image_dimensions", width, height },
+      });
+      throw new BizError("photo.imageDimensionsExceeded", 400);
+    }
 
     // Security: Verify object exists in storage to prevent phantom entries
     try {
@@ -2558,7 +2603,18 @@ const photoService = {
       if (!headCheck.exists) {
         throw new BizError("photo.uploadFailed", 400);
       }
+      if (headCheck.size !== undefined && headCheck.size !== size) {
+        await cleanupRejectedUpload().catch(() => {});
+        logSecurityAudit({
+          action: "UPLOAD_QUARANTINE_BLOCKED",
+          userId,
+          targetId: key,
+          details: { reason: "size_mismatch", expectedSize: size, actualSize: headCheck.size },
+        });
+        throw new BizError("photo.uploadQuarantined", 400);
+      }
       if (headCheck.size && headCheck.size > 500 * 1024 * 1024) {
+        await cleanupRejectedUpload().catch(() => {});
         throw new BizError("photo.fileTooLarge");
       }
       const headMime = headCheck.contentType
@@ -2570,6 +2626,13 @@ const photoService = {
         headMime !== "application/octet-stream" &&
         !ALLOWED_UPLOAD_MIMES.has(headMime)
       ) {
+        await cleanupRejectedUpload().catch(() => {});
+        logSecurityAudit({
+          action: "UPLOAD_QUARANTINE_BLOCKED",
+          userId,
+          targetId: key,
+          details: { reason: "content_type", declaredMime: headMime },
+        });
         throw new BizError("photo.invalidFileType", 400);
       }
       // Security: Inspect leading magic bytes of direct-to-R2 original to block HTML/SVG/script polyglots
@@ -2582,6 +2645,13 @@ const photoService = {
         await readStorageBodyToBuffer(headerObj.body)
       ).subarray(0, 64);
       if (!verifyUploadedHeaderMagicBytes(headerBuf, finalType)) {
+        await cleanupRejectedUpload().catch(() => {});
+        logSecurityAudit({
+          action: "UPLOAD_QUARANTINE_BLOCKED",
+          userId,
+          targetId: key,
+          details: { reason: "magic_bytes", declaredMime: finalType },
+        });
         throw new BizError("photo.invalidFileType", 400);
       }
       if (previewKey) {
@@ -2647,6 +2717,12 @@ const photoService = {
       takenTime ||
       (lastModified > 0 ? new Date(lastModified).toISOString() : now);
     const typeDesc = finalType.split("/").pop()?.toUpperCase() || "JPEG";
+    const integrityManifest = createObjectIntegrityManifest({
+      key,
+      checksum,
+      size,
+      type: finalType,
+    });
 
     // Validate client-provided photoId or generate a fresh secure ID
     let finalPhotoId = createId();
@@ -2702,6 +2778,7 @@ const photoService = {
       type: number;
       fileType: string;
       size: number;
+      integrityManifest?: string;
     }[] = [
       {
         fileId: createId(),
@@ -2710,6 +2787,7 @@ const photoService = {
         type: FileTypeEnum.ORIGINAL,
         fileType: finalType,
         size,
+        integrityManifest,
       },
       {
         fileId: createId(),
@@ -3945,6 +4023,7 @@ const photoService = {
   // Read photos from uploaded files buffer and name, size, type.
   async readPhotoUpload(
     file: File,
+    userId?: string,
   ): Promise<{ buffer: Buffer; name: string; size: number; type: string }> {
     // Enforce file size limit to prevent DoS via oversized uploads (MED-02)
     const MAX_FILE_SIZE = 200 * 1024 * 1024; // 200MB
@@ -4004,18 +4083,45 @@ const photoService = {
     const isValidMagic =
       detectedMime !== null && (detectedMime !== "image/webp" || isWebP);
 
+    const declaredMime = (file.type || "").toLowerCase().split(";")[0].trim();
+    if (shouldQuarantineUpload({
+      magicValid: isValidMagic,
+      declaredMime,
+      detectedMime: detectedMime || "",
+      size: file.size,
+    })) {
+      logSecurityAudit({
+        action: "UPLOAD_QUARANTINE_BLOCKED",
+        userId,
+        details: {
+          size: file.size,
+          declaredMime: declaredMime || "missing",
+          detectedMime: detectedMime || "unrecognized",
+        },
+      });
+      throw new BizError("photo.uploadQuarantined");
+    }
+
     if (!isValidMagic) {
       throw new BizError("photo.invalidFileType");
     }
 
     // Also reject if client-declared MIME is not in allowlist (defense in depth)
-    const declaredMime = (file.type || "").toLowerCase().split(";")[0].trim();
     if (declaredMime && !ALLOWED_MIME_TYPES.has(declaredMime)) {
       throw new BizError("photo.invalidFileType");
     }
 
     // Deep Image Sanitization: Scan binary buffer for malicious polyglot / script payloads
-    scanPhotoBufferForPolyglot(buffer, file.name);
+    try {
+      scanPhotoBufferForPolyglot(buffer, file.name);
+    } catch (error) {
+      logSecurityAudit({
+        action: "UPLOAD_QUARANTINE_BLOCKED",
+        userId,
+        details: { size: file.size, detectedMime, reason: "polyglot_or_script_payload" },
+      });
+      throw error;
+    }
 
     return {
       buffer,

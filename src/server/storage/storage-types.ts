@@ -33,7 +33,12 @@ interface StorageStrategy {
   abortMultipartUpload?(key: string, uploadId: string, storage: Storage): Promise<void>;
   listObjects?(storage: Storage, prefix?: string, continuationToken?: string, maxKeys?: number): Promise<StorageListResult>;
   listMultipartUploads?(storage: Storage): Promise<StorageMultipartItem[]>;
-  head?(key: string, storage: Storage): Promise<{ exists: boolean; size?: number; contentType?: string }>;
+  head?(key: string, storage: Storage): Promise<{
+    exists: boolean;
+    size?: number;
+    contentType?: string;
+    metadata?: Record<string, string>;
+  }>;
 }
 
 type ReadBody = Readable | ReadableStream;

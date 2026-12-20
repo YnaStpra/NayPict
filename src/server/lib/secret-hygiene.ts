@@ -1,9 +1,19 @@
 const SECRET_ENV_KEYS = [
   "JWT_SECRET",
   "TOTP_ENCRYPTION_KEY",
+  "TOTP_ENCRYPTION_KEY_PREVIOUS",
   "STORAGE_ENCRYPTION_KEY",
+  "STORAGE_ENCRYPTION_KEY_PREVIOUS",
   "MEDIA_GATEWAY_SECRET",
   "DOWNLOAD_SIGNING_SECRET",
+  "BACKUP_ENCRYPTION_KEY",
+  "BACKUP_ENCRYPTION_KEY_PREVIOUS",
+  "OBJECT_MANIFEST_SECRET",
+  "OBJECT_MANIFEST_SECRET_PREVIOUS",
+  "CRON_SECRET",
+  "SECURITY_ALERT_WEBHOOK_URL",
+  "TURNSTILE_SECRET_KEY",
+  "JWT_SECRET_PREVIOUS",
 ] as const;
 
 export interface SecretHygieneReport {
@@ -54,6 +64,15 @@ export function auditSecretHygiene(
       );
     } else {
       seen.set(val, key);
+    }
+  }
+
+  if (env.JWT_SECRET_PREVIOUS?.trim()) {
+    const expiresAt = Date.parse(env.JWT_SECRET_PREVIOUS_EXPIRES_AT || "");
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      warnings.push(
+        "[SECURITY WARNING] JWT_SECRET_PREVIOUS is configured without a future JWT_SECRET_PREVIOUS_EXPIRES_AT; the previous key will not be accepted.",
+      );
     }
   }
 

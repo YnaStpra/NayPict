@@ -198,7 +198,12 @@ const storage = {
   },
 
   // Check if an object exists in storage and return metadata.
-  async head(key: string, storageId: string): Promise<{ exists: boolean; size?: number; contentType?: string }> {
+  async head(key: string, storageId: string): Promise<{
+    exists: boolean;
+    size?: number;
+    contentType?: string;
+    metadata?: Record<string, string>;
+  }> {
     const fileStorage = await getStorage(storageId);
     assertStorageEnabled(fileStorage);
     const strategy = createStorageStrategy(fileStorage)!;
