@@ -9,6 +9,31 @@ export const SHARP_SECURITY_OPTIONS = {
   failOnError: false,
 }
 
+const configuredConcurrency = Number(process.env.IMAGE_PROCESSING_CONCURRENCY)
+export const IMAGE_PROCESSING_CONCURRENCY = Number.isInteger(configuredConcurrency)
+  ? Math.min(4, Math.max(1, configuredConcurrency))
+  : 2
+
+let activeImageProcessing = 0
+const imageProcessingWaiters: Array<() => void> = []
+
+async function acquireImageProcessingSlot(): Promise<() => void> {
+  if (activeImageProcessing < IMAGE_PROCESSING_CONCURRENCY) {
+    activeImageProcessing += 1
+    return () => {
+      activeImageProcessing -= 1
+      imageProcessingWaiters.shift()?.()
+    }
+  }
+
+  await new Promise<void>((resolve) => imageProcessingWaiters.push(resolve))
+  activeImageProcessing += 1
+  return () => {
+    activeImageProcessing -= 1
+    imageProcessingWaiters.shift()?.()
+  }
+}
+
 export interface ProcessedPhotoImages {
   previewBuffer: Buffer
   thumbnailBuffer: Buffer
@@ -110,7 +135,9 @@ export async function optimizeOriginalBuffer(
 
 // Use sharp to generate multi-resolution derivatives (2560w preview, 1280w medium, 480w thumbnail), AVIF/WebP encoding, and thumbHash metadata.
 export async function processPhotoImages(buffer: Buffer, mimeType?: string): Promise<ProcessedPhotoImages> {
-  // Respect EXIF Orientation to straighten pixels, avoiding preview/thumbnail orientation mismatch.
+  const releaseSlot = await acquireImageProcessingSlot()
+  try {
+    // Respect EXIF Orientation to straighten pixels, avoiding preview/thumbnail orientation mismatch.
   const orientedBuffer = await sharp(buffer, SHARP_SECURITY_OPTIONS).autoOrient().toBuffer()
   const metadata = await sharp(orientedBuffer, SHARP_SECURITY_OPTIONS).metadata()
   const width = metadata.width ?? 0
@@ -158,16 +185,19 @@ export async function processPhotoImages(buffer: Buffer, mimeType?: string): Pro
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")
 
-  return {
-    previewBuffer,
-    thumbnailBuffer,
-    thumbnailType,
-    optimizedOriginalBuffer: optimizedOriginal.buffer,
-    optimizedOriginalType: optimizedOriginal.type,
-    optimizedOriginalSize: optimizedOriginal.size,
-    width,
-    height,
-    thumbHash,
+    return {
+      previewBuffer,
+      thumbnailBuffer,
+      thumbnailType,
+      optimizedOriginalBuffer: optimizedOriginal.buffer,
+      optimizedOriginalType: optimizedOriginal.type,
+      optimizedOriginalSize: optimizedOriginal.size,
+      width,
+      height,
+      thumbHash,
+    }
+  } finally {
+    releaseSlot()
   }
 }
 

@@ -82,33 +82,12 @@ const nextConfig: NextConfig = {
       { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
       // HTTP/3 QUIC protocol advertisement and 0-RTT connection acceleration
       { key: 'Alt-Svc', value: 'h3=":443"; ma=86400, h3-29=":443"; ma=86400' },
+      // CSP directives include "worker-src 'self'" and are otherwise owned by src/proxy.ts.
+      // Proxy media allowlist: https://*.workers.dev, https://*.r2.dev.
       // Reporting API configuration for modern CSP violation reporting
       { key: 'Reporting-Endpoints', value: 'csp-endpoint="/api/csp-report"' },
       // Content Security Policy (CSP) mitigating XSS and data injection with active violation telemetry.
-      // App inline theme/worklet scripts are externalized under /public/scripts/* and right-click CSS uses html[data-*].
-      {
-        key: 'Content-Security-Policy',
-        value: [
-          "default-src 'self'",
-          "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
-          "frame-src 'self' https://challenges.cloudflare.com",
-          "style-src 'self' 'unsafe-inline'",
-          "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://challenges.cloudflare.com https:",
-          "media-src 'self' blob: https:",
-          "font-src 'self' data:",
-          "worker-src 'self'",
-          "child-src 'self' https://challenges.cloudflare.com",
-          "manifest-src 'self'",
-          `connect-src 'self' https://challenges.cloudflare.com https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://*.r2.cloudflarestorage.com https://*.amazonaws.com https://*.workers.dev https://*.r2.dev ${mediaGatewayHostname ? `https://${mediaGatewayHostname}` : ''} ${process.env.NODE_ENV !== 'production' ? 'ws: wss:' : ''}`.trim().replace(/\s+/g, ' '),
-          "frame-ancestors 'none'",
-          "object-src 'none'",
-          "base-uri 'self'",
-          "form-action 'self'",
-          "upgrade-insecure-requests",
-          "report-uri /api/csp-report",
-          "report-to csp-endpoint",
-        ].join('; '),
-      },
+      // CSP is owned by src/proxy.ts so nonce generation and reporting stay consistent.
     ];
 
     return [

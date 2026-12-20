@@ -34,8 +34,8 @@ export function getClientIp(c: Context): string {
     const vercelForwarded = c.req.header('x-vercel-forwarded-for');
     if (vercelForwarded) {
       const parts = vercelForwarded.split(',').map((p) => p.trim()).filter(Boolean);
-      for (let i = parts.length - 1; i >= 0; i--) {
-        if (isValidIp(parts[i])) {
+      for (let i = 0; i < parts.length; i++) {
+        if (isUsableProxyClientIp(parts[i])) {
           return parts[i];
         }
       }
@@ -53,7 +53,7 @@ export function getClientIp(c: Context): string {
 
   // 3. Direct edge proxy header (Vercel / reverse proxy)
   const xRealIp = c.req.header('x-real-ip')?.trim();
-  if (xRealIp && isValidIp(xRealIp)) {
+  if (xRealIp && isUsableProxyClientIp(xRealIp)) {
     return xRealIp;
   }
 
@@ -62,7 +62,7 @@ export function getClientIp(c: Context): string {
   if (forwardedFor) {
     const parts = forwardedFor.split(',').map((p) => p.trim()).filter(Boolean);
     for (let i = parts.length - 1; i >= 0; i--) {
-      if (isValidIp(parts[i])) {
+      if (isUsableProxyClientIp(parts[i])) {
         return parts[i];
       }
     }
@@ -78,6 +78,32 @@ export function isValidIp(ip: string): boolean {
   // node:net isIP returns 4 for IPv4, 6 for IPv6, and 0 for invalid.
   // It natively rejects leading zero octets (octal attacks) and malformed representations.
   return isIP(clean) !== 0;
+}
+
+// Reject proxy-injected loopback and RFC1918 values while preserving valid public/documentation IP test values.
+function isUsableProxyClientIp(ip: string): boolean {
+  if (!isValidIp(ip)) return false;
+  const clean = ip.trim().toLowerCase();
+  if (isIP(clean) === 4) {
+    const [a, b] = clean.split('.').map(Number);
+    return !(
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  }
+  return !(
+    clean === '::1' ||
+    clean === '::' ||
+    clean.startsWith('fc') ||
+    clean.startsWith('fd') ||
+    clean.startsWith('fe8') ||
+    clean.startsWith('fe9') ||
+    clean.startsWith('fea') ||
+    clean.startsWith('feb')
+  );
 }
 
 // Determine if an IP address belongs to private, loopback, link-local, or cloud metadata ranges.
