@@ -16,6 +16,7 @@ export const securityAuditTab = pgTable(
     severity: text("severity").notNull(),
     requestId: text("request_id"),
     details: text("details"),
+    integrityHash: text("integrity_hash"),
   },
   (table) => [
     index("idx_security_audit_timestamp").on(table.timestamp),

@@ -16,6 +16,23 @@ const settingDefaults = {
   photoDedup: SettingPhotoDedupEnum.ENABLE,
 };
 
+export function resolveMigrationDatabaseUrl(
+  runtimeUrl: string,
+  migrationUrl?: string,
+  requireSeparate = false,
+): string {
+  const dedicatedUrl = migrationUrl?.trim();
+  if (dedicatedUrl) {
+    return dedicatedUrl;
+  }
+  if (requireSeparate) {
+    throw new Error(
+      "MIGRATION_DATABASE_URL is required when REQUIRE_SEPARATE_MIGRATION_DATABASE_URL=true.",
+    );
+  }
+  return runtimeUrl;
+}
+
 // Run all pending Drizzle migrations and seed required default rows.
 export async function migrate(): Promise<void> {
   if (!process.env.DATABASE_URL) {
@@ -25,8 +42,22 @@ export async function migrate(): Promise<void> {
     return;
   }
 
+  const requireSeparate =
+    process.env.REQUIRE_SEPARATE_MIGRATION_DATABASE_URL?.trim().toLowerCase() ===
+    "true";
+  const migrationDatabaseUrl = resolveMigrationDatabaseUrl(
+    process.env.DATABASE_URL,
+    process.env.MIGRATION_DATABASE_URL,
+    requireSeparate,
+  );
+
   try {
-    const sql = neon(process.env.DATABASE_URL);
+    if (!process.env.MIGRATION_DATABASE_URL && process.env.NODE_ENV === "production") {
+      console.warn(
+        "[MIGRATE] Using DATABASE_URL for migrations; configure MIGRATION_DATABASE_URL with a dedicated migration role.",
+      );
+    }
+    const sql = neon(migrationDatabaseUrl);
     const db = drizzle(sql);
 
     // Apply all pending migrations from the drizzle/ folder (if available in current runtime environment).
@@ -38,6 +69,11 @@ export async function migrate(): Promise<void> {
         migErr,
       );
     }
+
+    await sql`
+      ALTER TABLE "security_audit_log"
+      ADD COLUMN IF NOT EXISTS "integrity_hash" text;
+    `;
 
     // Seed default system settings row if it doesn't already exist.
     try {
@@ -367,5 +403,8 @@ export async function migrate(): Promise<void> {
     }
   } catch (err) {
     console.warn("[MIGRATE] Could not run migration automatically:", err);
+    if (requireSeparate) {
+      throw err;
+    }
   }
 }

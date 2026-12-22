@@ -120,6 +120,9 @@ export async function verifyPasswordDetailed(
   }
 
   // 2. Otherwise, check legacy SHA-256
+  if (process.env.ALLOW_LEGACY_PASSWORD_HASHES?.trim().toLowerCase() === "false") {
+    return { valid: false, needsRehash: false };
+  }
   const legacyHash = await genLegacySha256(inputPassword, salt);
   const valid = timingSafeEqual(legacyHash, storedHash);
 

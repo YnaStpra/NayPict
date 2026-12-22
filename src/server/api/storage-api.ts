@@ -8,6 +8,12 @@ import { logSecurityAudit } from '@/server/lib/audit';
 import { storageService } from '@/server/service/storage-service';
 import { sudoService } from '@/server/service/sudo-service';
 import type { HonoEnv } from '../hono/type';
+import {
+  parseValidatedJson,
+  storageAddRequestSchema,
+  storageIdRequestSchema,
+  storageSetRequestSchema,
+} from '@/server/lib/request-validation';
 
 // This module registers storage configuration related interfaces.
 
@@ -33,7 +39,7 @@ export function registerStorageApi(app: Hono<HonoEnv>) {
   app.post('/storage/add', async (c: Context) => {
     const userId = getUserId();
     await sudoService.requireSudo(userId);
-    const body = await c.req.json<StorageInto>();
+    const body = await parseValidatedJson(c, storageAddRequestSchema) as StorageInto;
     await storageService.add(body, userId);
     logSecurityAudit({
       action: 'STORAGE_ADD',
@@ -47,7 +53,7 @@ export function registerStorageApi(app: Hono<HonoEnv>) {
   // Modify the storage configuration of the current user (Guarded by Administrative Sudo Mode).
   app.post('/storage/set', async (c: Context) => {
     await sudoService.requireSudo(getUserId());
-    const body = await c.req.json<Storage>();
+    const body = await parseValidatedJson(c, storageSetRequestSchema) as Storage;
     await storageService.set(body);
     logSecurityAudit({
       action: 'STORAGE_SET',
@@ -61,7 +67,7 @@ export function registerStorageApi(app: Hono<HonoEnv>) {
 
   // Pin the specified storage configuration to the top, Does not return business data.
   app.post('/storage/setTop', async (c: Context) => {
-    const body = await c.req.json<StorageSetTopBo>();
+    const body = await parseValidatedJson(c, storageIdRequestSchema) as StorageSetTopBo;
     await storageService.setTop(body);
     return c.json(result.ok());
   });
@@ -69,7 +75,7 @@ export function registerStorageApi(app: Hono<HonoEnv>) {
   // Toggles the enabled state of a specified storage configuration (Guarded by Administrative Sudo Mode).
   app.post('/storage/toggleStatus', async (c: Context) => {
     await sudoService.requireSudo(getUserId());
-    const body = await c.req.json<StorageToggleStatusBo>();
+    const body = await parseValidatedJson(c, storageIdRequestSchema) as StorageToggleStatusBo;
     await storageService.toggleStatus(body);
     logSecurityAudit({
       action: 'STORAGE_TOGGLE_STATUS',
@@ -83,7 +89,7 @@ export function registerStorageApi(app: Hono<HonoEnv>) {
   // Delete the specified storage configuration of the current user (Guarded by Administrative Sudo Mode).
   app.post('/storage/delete', async (c: Context) => {
     await sudoService.requireSudo(getUserId());
-    const body = await c.req.json<StorageDeleteBo>();
+    const body = await parseValidatedJson(c, storageIdRequestSchema) as StorageDeleteBo;
     await storageService.delete(body.storageId);
     logSecurityAudit({
       action: 'STORAGE_DELETE',

@@ -15,6 +15,12 @@ import { UserStatusEnum, UserTypeEnum } from "@/server/enums/user-enum";
 import { userService } from "@/server/service/user-service";
 import { sessionService } from "@/server/service/session-service";
 import { getClientIp } from "@/server/lib/ip";
+import { totpService } from "@/server/service/totp-service";
+import { webauthnService } from "@/server/service/webauthn-service";
+import {
+  isAdminMfaEnrollmentPath,
+  isAdminMfaEnforcementEnabled,
+} from "@/server/security/admin-mfa-policy";
 
 // This module provides global interface authentication middleware.
 
@@ -243,6 +249,22 @@ async function security(c: Context, next: Next) {
     authInfo.type === UserTypeEnum.NORMAL
   ) {
     throw new BizError("auth.forbidden", 403);
+  }
+
+  if (
+    authInfo.type === UserTypeEnum.ADMIN &&
+    isAdminMfaEnforcementEnabled() &&
+    isSystemPath(path) &&
+    !isPublicApiPath(path) &&
+    !isAdminMfaEnrollmentPath(path)
+  ) {
+    const [totpStatus, hasPasskey] = await Promise.all([
+      totpService.getTotpStatus(authInfo.userId),
+      webauthnService.hasCredentials(authInfo.userId),
+    ]);
+    if (!totpStatus.enabled && !hasPasskey) {
+      throw new BizError("auth.forbidden", 403);
+    }
   }
 
   setUserId(authInfo.userId);

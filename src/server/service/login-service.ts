@@ -8,7 +8,7 @@ import { createId } from '@/server/lib/id';
 import { createLoginToken } from '@/server/lib/jwt';
 import { type LoginBo } from '@/server/entity/bo/login';
 import { type AuthInfo, type SessionMeta } from '@/server/entity/vo/auth';
-import { UserStatusEnum } from '@/server/enums/user-enum';
+import { UserStatusEnum, UserTypeEnum } from '@/server/enums/user-enum';
 import { cache } from '@/server/infra/cache';
 import { AUTH_CACHE_TTL } from '@/server/const/global';
 import { AUTH_CACHE_KEY } from '@/server/const/cache';
@@ -23,6 +23,11 @@ import { accountLockoutRateLimiter, loginRateLimiter, totpRateLimiter } from '@/
 import { verifyTurnstileToken } from '@/server/lib/turnstile';
 import { logSecurityAudit } from '@/server/lib/audit';
 import { sendSecurityAlertWebhook } from '@/server/lib/security-alert';
+import {
+  isAdminMfaEnforcementEnabled,
+  mustUsePasskeyForAdminPasswordLogin,
+} from '@/server/security/admin-mfa-policy';
+import { webauthnService } from '@/server/service/webauthn-service';
 
 // This module handles login authentication related services.
 
@@ -301,6 +306,12 @@ const loginService = {
             salt: newHash.salt,
           })
           .where(eq(userTab.userId, user.userId));
+        logSecurityAudit({
+          action: "PASSWORD_HASH_UPGRADED",
+          userId: user.userId,
+          clientIp,
+          details: { algorithm: "argon2id" },
+        });
         console.log(`[SECURITY] Transparently upgraded password hash to Argon2id for user: ${user.username}`);
       } catch (err) {
         console.warn('[SECURITY] Failed to auto-upgrade password to Argon2id:', err);
@@ -320,6 +331,28 @@ const loginService = {
 
     // Check if Google Authenticator 2FA is enabled for this Admin/User
     const totpStatus = await totpService.getTotpStatus(user.userId);
+    if (
+      !totpStatus.enabled &&
+      user.type === UserTypeEnum.ADMIN &&
+      isAdminMfaEnforcementEnabled()
+    ) {
+      const hasPasskey = await webauthnService.hasCredentials(user.userId);
+      if (
+        mustUsePasskeyForAdminPasswordLogin(
+          user.type,
+          totpStatus.enabled,
+          hasPasskey,
+        )
+      ) {
+        logSecurityAudit({
+          action: 'AUTH_PASSWORD_LOGIN_BLOCKED_MFA',
+          userId: user.userId,
+          clientIp,
+          details: { requiredMethod: 'passkey' },
+        });
+        throw new BizError('login.passkeyRequired', 401);
+      }
+    }
     if (totpStatus.enabled) {
       if (params.code) {
         const directTotpLimit = await totpRateLimiter.consume(`${clientIp}:${user.userId}`);
