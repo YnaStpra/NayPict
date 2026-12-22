@@ -127,3 +127,56 @@ export async function sendSecurityAlertWebhook(alert: SecurityAnomalyAlert): Pro
     return false;
   }
 }
+
+export async function sendSecurityAuditSink(
+  record: Record<string, unknown>,
+  signature: string,
+): Promise<boolean> {
+  const rawUrl = process.env.SECURITY_AUDIT_SINK_URL;
+  if (!rawUrl?.trim()) return false;
+
+  const sinkUrl = validateSecurityWebhookUrl(rawUrl);
+  if (!sinkUrl) {
+    console.warn(
+      "[SECURITY-AUDIT] SECURITY_AUDIT_SINK_URL rejected by SSRF guard.",
+    );
+    return false;
+  }
+
+  try {
+    const host = sinkUrl.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (!isValidIp(host)) {
+      const addresses = await dns.lookup(host, { all: true });
+      if (
+        !addresses.length ||
+        addresses.some((address) => isPrivateOrReservedIp(address.address))
+      ) {
+        console.warn(
+          "[SECURITY-AUDIT] SECURITY_AUDIT_SINK_URL resolved to a private/internal IP.",
+        );
+        return false;
+      }
+    }
+
+    const response = await fetch(sinkUrl.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": "NayPict-Security-Audit/1.0",
+        "X-NayPict-Audit-Signature": `sha256=${signature}`,
+      },
+      body: JSON.stringify(record),
+      redirect: "error",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) {
+      console.warn(
+        `[SECURITY-AUDIT] External sink returned HTTP ${response.status}.`,
+      );
+    }
+    return response.ok;
+  } catch (error) {
+    console.warn("[SECURITY-AUDIT] Failed to deliver record to external sink:", error);
+    return false;
+  }
+}

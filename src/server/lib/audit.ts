@@ -1,8 +1,10 @@
 import { and, desc, eq, ilike, lt } from "drizzle-orm";
+import crypto from "node:crypto";
 import { cache } from "@/server/infra/cache";
 import { orm, readOrm } from "@/server/infra/db";
 import { securityAuditTab } from "@/server/entity/security-audit";
 import { getRequestCorrelationId } from "@/server/lib/request-correlation";
+import { sendSecurityAuditSink } from "@/server/lib/security-alert";
 
 // This module provides structured security audit logging with durable PostgreSQL append-only persistence and in-memory fallback.
 
@@ -15,6 +17,51 @@ export interface SecurityAuditEntry {
   details?: Record<string, unknown>;
 }
 
+type AuditIntegrityFields = Pick<
+  SecurityAuditRecord,
+  | "id"
+  | "timestamp"
+  | "action"
+  | "userId"
+  | "clientIp"
+  | "targetId"
+  | "requestId"
+  | "severity"
+  | "details"
+>;
+
+export function createAuditIntegrityHash(
+  record: AuditIntegrityFields,
+  key: string,
+): string {
+  if (key.trim().length < 32) {
+    throw new Error("SECURITY_AUDIT_INTEGRITY_KEY must be at least 32 characters.");
+  }
+  const canonicalRecord = JSON.stringify([
+    record.id,
+    record.timestamp,
+    record.action,
+    record.userId,
+    record.clientIp,
+    record.targetId ?? null,
+    record.requestId ?? null,
+    record.severity,
+    record.details ?? null,
+  ]);
+  return crypto.createHmac("sha256", key).update(canonicalRecord).digest("hex");
+}
+
+export function verifyAuditIntegrityHash(
+  record: AuditIntegrityFields,
+  signature: string | null | undefined,
+  key: string,
+): boolean {
+  if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false;
+  const expected = Buffer.from(createAuditIntegrityHash(record, key), "hex");
+  const supplied = Buffer.from(signature, "hex");
+  return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
+}
+
 export interface SecurityAuditRecord {
   id: string;
   timestamp: string;
@@ -25,6 +72,8 @@ export interface SecurityAuditRecord {
   requestId?: string;
   severity: "INFO" | "WARNING" | "CRITICAL";
   details?: Record<string, unknown>;
+  integrityHash?: string;
+  integrityValid?: boolean;
 }
 
 // Sensitive keys pattern to redact automatically from audit logs
@@ -117,6 +166,17 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
       details: cleanDetails,
     };
 
+    const integrityKey = process.env.SECURITY_AUDIT_INTEGRITY_KEY?.trim();
+    if (integrityKey && integrityKey.length >= 32) {
+      record.integrityHash = createAuditIntegrityHash(record, integrityKey);
+    } else if (
+      process.env.REQUIRE_SIGNED_SECURITY_AUDIT?.trim().toLowerCase() === "true"
+    ) {
+      throw new Error(
+        "Signed security audit is required but SECURITY_AUDIT_INTEGRITY_KEY is unavailable.",
+      );
+    }
+
     // 1. Maintain in-memory ring buffer
     memoryAuditLogs.unshift(record);
     if (memoryAuditLogs.length > MAX_AUDIT_LOGS) {
@@ -137,6 +197,7 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
           severity: record.severity,
           requestId: record.requestId ?? null,
           details: cleanDetails ? JSON.stringify(cleanDetails) : null,
+          integrityHash: record.integrityHash ?? null,
         })
         .onConflictDoNothing()
         .catch((err) => {
@@ -145,6 +206,19 @@ export function logSecurityAudit(entry: SecurityAuditEntry): void {
             err instanceof Error ? err.message : String(err),
           );
         });
+    }
+
+    if (process.env.SECURITY_AUDIT_SINK_URL?.trim()) {
+      if (record.integrityHash) {
+        void sendSecurityAuditSink(
+          record as unknown as Record<string, unknown>,
+          record.integrityHash,
+        );
+      } else {
+        console.warn(
+          "[SECURITY-AUDIT] External sink is configured but the record is unsigned; configure SECURITY_AUDIT_INTEGRITY_KEY.",
+        );
+      }
     }
 
     // 3. Persist to cache layer asynchronously as secondary warm mirror
@@ -232,7 +306,16 @@ export async function getRecentAuditLogs(options?: {
           requestId: row.requestId ?? undefined,
           severity: (row.severity as SecurityAuditRecord["severity"]) || "INFO",
           details: parsedDetails,
+          integrityHash: row.integrityHash ?? undefined,
         };
+        const key = process.env.SECURITY_AUDIT_INTEGRITY_KEY?.trim();
+        if (rec.integrityHash && key && key.length >= 32) {
+          rec.integrityValid = verifyAuditIntegrityHash(
+            rec,
+            rec.integrityHash,
+            key,
+          );
+        }
         if (!mergedMap.has(rec.id)) {
           mergedMap.set(rec.id, rec);
         }

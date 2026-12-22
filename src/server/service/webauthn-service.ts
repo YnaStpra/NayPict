@@ -62,6 +62,15 @@ function parseTransports(raw: string): string[] {
 }
 
 export const webauthnService = {
+  async hasCredentials(userId: string): Promise<boolean> {
+    const [credential] = await orm
+      .select({ id: webauthnCredentialTab.id })
+      .from(webauthnCredentialTab)
+      .where(eq(webauthnCredentialTab.userId, userId))
+      .limit(1);
+    return Boolean(credential);
+  },
+
   async listCredentials(userId: string) {
     const rows = await readOrm
       .select({

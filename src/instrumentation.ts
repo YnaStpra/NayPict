@@ -39,6 +39,14 @@ export async function register() {
         `[SECURITY] Refusing startup: configure unique, non-placeholder secrets of at least 32 characters (${[...invalidKeys].join(", ")}).`,
       );
     }
+    if (
+      process.env.REQUIRE_SIGNED_SECURITY_AUDIT?.trim().toLowerCase() === "true" &&
+      !process.env.SECURITY_AUDIT_INTEGRITY_KEY?.trim()
+    ) {
+      throw new Error(
+        "[SECURITY] REQUIRE_SIGNED_SECURITY_AUDIT requires SECURITY_AUDIT_INTEGRITY_KEY.",
+      );
+    }
   } else if (!jwtSecret) {
     console.warn(
       "[SECURITY WARNING] JWT_SECRET environment variable is not configured. Authentication will fail until JWT_SECRET is set in .env.",

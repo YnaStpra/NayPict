@@ -10,6 +10,16 @@ import { sudoService } from '@/server/service/sudo-service';
 import { webauthnService } from '@/server/service/webauthn-service';
 import { resolveWebauthnRpConfig } from '@/server/lib/webauthn-rp';
 import BizError from '@/server/error/biz-error';
+import {
+  parseValidatedJson,
+  userAddRequestSchema,
+  userAvatarRequestSchema,
+  userDeleteRequestSchema,
+  userPasswordRequestSchema,
+  userSetRequestSchema,
+  sudoRequestSchema,
+  userToggleStatusRequestSchema,
+} from '@/server/lib/request-validation';
 import type { HonoEnv } from '../hono/type';
 
 // This module registers user-related interfaces.
@@ -31,7 +41,7 @@ export function registerUserApi(app: Hono<HonoEnv>) {
   app.post('/user/add', async (c: Context) => {
     const currentUserId = getUserId();
     await sudoService.requireSudo(currentUserId);
-    const params = await c.req.json<UserAddBo>();
+    const params = await parseValidatedJson(c, userAddRequestSchema) as UserAddBo;
     await userService.add(params);
     logSecurityAudit({
       action: 'USER_ADD',
@@ -46,7 +56,7 @@ export function registerUserApi(app: Hono<HonoEnv>) {
   app.post('/user/set', async (c: Context) => {
     const currentUserId = getUserId();
     await sudoService.requireSudo(currentUserId);
-    const params = await c.req.json<UserSetBo>();
+    const params = await parseValidatedJson(c, userSetRequestSchema) as UserSetBo;
     await userService.set(params, currentUserId);
     logSecurityAudit({
       action: 'USER_SET',
@@ -69,7 +79,7 @@ export function registerUserApi(app: Hono<HonoEnv>) {
       return c.json(result.fail('Password change rate limit exceeded. Please try again later.', 429), 429);
     }
 
-    const params = await c.req.json<UserPasswordBo>();
+    const params = await parseValidatedJson(c, userPasswordRequestSchema) as UserPasswordBo;
     await userService.setUserPassword(params, currentUserId);
     logSecurityAudit({
       action: 'USER_CHANGE_PASSWORD',
@@ -89,7 +99,7 @@ export function registerUserApi(app: Hono<HonoEnv>) {
       return c.json(result.fail('Avatar upload rate limit exceeded. Please try again later.', 429), 429);
     }
 
-    const params = await c.req.json<UserSetAvatarBo>();
+    const params = await parseValidatedJson(c, userAvatarRequestSchema, 3 * 1024 * 1024) as UserSetAvatarBo;
     const user = await userService.setAvatar(params, currentUserId);
     logSecurityAudit({
       action: 'USER_SET_AVATAR',
@@ -135,7 +145,7 @@ export function registerUserApi(app: Hono<HonoEnv>) {
   app.post('/user/toggleStatus', async (c: Context) => {
     const currentUserId = getUserId();
     await sudoService.requireSudo(currentUserId);
-    const params = await c.req.json<UserToggleStatusBo>();
+    const params = await parseValidatedJson(c, userToggleStatusRequestSchema) as UserToggleStatusBo;
     await userService.toggleStatus(params, currentUserId);
     logSecurityAudit({
       action: 'USER_TOGGLE_STATUS',
@@ -150,7 +160,7 @@ export function registerUserApi(app: Hono<HonoEnv>) {
   app.post('/user/delete', async (c: Context) => {
     const currentUserId = getUserId();
     await sudoService.requireSudo(currentUserId);
-    const params = await c.req.json<UserDeleteBo>();
+    const params = await parseValidatedJson(c, userDeleteRequestSchema) as UserDeleteBo;
     await userService.delete(params.userId, currentUserId);
     logSecurityAudit({
       action: 'USER_DELETE',
@@ -175,7 +185,11 @@ export function registerUserApi(app: Hono<HonoEnv>) {
       return c.json(result.fail('Sudo elevation rate limit exceeded. Please wait a moment.', 429), 429);
     }
 
-    const body = await c.req.json<{ password?: string; code?: string }>().catch(() => ({ password: '', code: '' }));
+    const body = await parseValidatedJson(
+      c,
+      sudoRequestSchema,
+      16 * 1024,
+    );
     if (!body.password?.trim()) {
       throw new BizError('totp.invalidPassword', 400);
     }

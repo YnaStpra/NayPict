@@ -10,6 +10,7 @@ const SECRET_ENV_KEYS = [
   "BACKUP_ENCRYPTION_KEY_PREVIOUS",
   "OBJECT_MANIFEST_SECRET",
   "OBJECT_MANIFEST_SECRET_PREVIOUS",
+  "SECURITY_AUDIT_INTEGRITY_KEY",
   "CRON_SECRET",
   "SECURITY_ALERT_WEBHOOK_URL",
   "TURNSTILE_SECRET_KEY",
@@ -74,6 +75,15 @@ export function auditSecretHygiene(
         "[SECURITY WARNING] JWT_SECRET_PREVIOUS is configured without a future JWT_SECRET_PREVIOUS_EXPIRES_AT; the previous key will not be accepted.",
       );
     }
+  }
+
+  if (
+    env.REQUIRE_SIGNED_SECURITY_AUDIT?.trim().toLowerCase() === "true" &&
+    !env.SECURITY_AUDIT_INTEGRITY_KEY?.trim()
+  ) {
+    warnings.push(
+      "[SECURITY WARNING] REQUIRE_SIGNED_SECURITY_AUDIT is enabled but SECURITY_AUDIT_INTEGRITY_KEY is missing.",
+    );
   }
 
   return { tooShort, duplicates, weak, warnings };
