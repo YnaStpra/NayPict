@@ -21,13 +21,23 @@ describe("Signed security audit records", () => {
     const signature = createAuditIntegrityHash(record, key);
     assert.equal(verifyAuditIntegrityHash(record, signature, key), true);
     assert.equal(
-      verifyAuditIntegrityHash({ ...record, action: "USER_DELETE" }, signature, key),
+      verifyAuditIntegrityHash(
+        { ...record, action: "USER_DELETE" },
+        signature,
+        key,
+      ),
       false,
     );
   });
 
   it("rejects malformed signatures and short keys", () => {
-    assert.equal(verifyAuditIntegrityHash(record, "not-a-signature", key), false);
-    assert.throws(() => createAuditIntegrityHash(record, "short"), /at least 32/);
+    assert.equal(
+      verifyAuditIntegrityHash(record, "not-a-signature", key),
+      false,
+    );
+    assert.throws(
+      () => createAuditIntegrityHash(record, "short"),
+      /at least 32/,
+    );
   });
 });

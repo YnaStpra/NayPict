@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import {
-  genLegacySha256,
-  verifyPasswordDetailed,
-} from "@/server/lib/crypto";
+import { genLegacySha256, verifyPasswordDetailed } from "@/server/lib/crypto";
 
 describe("Legacy password hash sunset", () => {
   const originalValue = process.env.ALLOW_LEGACY_PASSWORD_HASHES;

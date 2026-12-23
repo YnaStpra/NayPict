@@ -45,7 +45,10 @@ describe("Round 34 Security Hardening Suite", () => {
       );
       assert.match(jwtSrc, /payload\.iss\s*!==\s*["']naypict["']/);
       assert.match(jwtSrc, /payload\.aud\s*!==\s*["']naypict-web["']/);
-      assert.match(jwtSrc, /typeof\s+payload\.tokenVersion\s*!==\s*["']number["']/);
+      assert.match(
+        jwtSrc,
+        /typeof\s+payload\.tokenVersion\s*!==\s*["']number["']/,
+      );
       assert.ok(jwtSrc.includes("hkdfSync"));
     });
 

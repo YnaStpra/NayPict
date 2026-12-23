@@ -12,7 +12,10 @@ describe("Runtime request validation", () => {
     const app = new Hono();
     app.onError((error, context) => {
       if (error instanceof BizError) {
-        return context.json({ message: error.message }, error.code as 400 | 413);
+        return context.json(
+          { message: error.message },
+          error.code as 400 | 413,
+        );
       }
       return context.json({ message: "unexpected" }, 500);
     });
@@ -47,7 +50,11 @@ describe("Runtime request validation", () => {
     const extraField = await app.request("/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: "admin", password: "pass1234", admin: true }),
+      body: JSON.stringify({
+        username: "admin",
+        password: "pass1234",
+        admin: true,
+      }),
     });
     assert.equal(malformed.status, 400);
     assert.equal(wrongType.status, 400);
