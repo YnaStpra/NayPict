@@ -40,7 +40,8 @@ export async function register() {
       );
     }
     if (
-      process.env.REQUIRE_SIGNED_SECURITY_AUDIT?.trim().toLowerCase() === "true" &&
+      process.env.REQUIRE_SIGNED_SECURITY_AUDIT?.trim().toLowerCase() ===
+        "true" &&
       !process.env.SECURITY_AUDIT_INTEGRITY_KEY?.trim()
     ) {
       throw new Error(

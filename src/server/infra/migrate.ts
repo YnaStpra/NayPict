@@ -52,7 +52,10 @@ export async function migrate(): Promise<void> {
   );
 
   try {
-    if (!process.env.MIGRATION_DATABASE_URL && process.env.NODE_ENV === "production") {
+    if (
+      !process.env.MIGRATION_DATABASE_URL &&
+      process.env.NODE_ENV === "production"
+    ) {
       console.warn(
         "[MIGRATE] Using DATABASE_URL for migrations; configure MIGRATION_DATABASE_URL with a dedicated migration role.",
       );

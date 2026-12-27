@@ -35,7 +35,9 @@ export function createAuditIntegrityHash(
   key: string,
 ): string {
   if (key.trim().length < 32) {
-    throw new Error("SECURITY_AUDIT_INTEGRITY_KEY must be at least 32 characters.");
+    throw new Error(
+      "SECURITY_AUDIT_INTEGRITY_KEY must be at least 32 characters.",
+    );
   }
   const canonicalRecord = JSON.stringify([
     record.id,
@@ -59,7 +61,10 @@ export function verifyAuditIntegrityHash(
   if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false;
   const expected = Buffer.from(createAuditIntegrityHash(record, key), "hex");
   const supplied = Buffer.from(signature, "hex");
-  return expected.length === supplied.length && crypto.timingSafeEqual(expected, supplied);
+  return (
+    expected.length === supplied.length &&
+    crypto.timingSafeEqual(expected, supplied)
+  );
 }
 
 export interface SecurityAuditRecord {

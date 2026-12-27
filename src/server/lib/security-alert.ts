@@ -1,6 +1,6 @@
-import dns from 'node:dns/promises';
-import { isPrivateOrReservedIp, isValidIp } from '@/server/lib/ip';
-import { parseUserAgent } from '@/server/lib/user-agent';
+import dns from "node:dns/promises";
+import { isPrivateOrReservedIp, isValidIp } from "@/server/lib/ip";
+import { parseUserAgent } from "@/server/lib/user-agent";
 
 /**
  * SSRF-hardened security alert webhook dispatcher for unrecognized device/IP logins
@@ -14,19 +14,24 @@ export interface SecurityAnomalyAlert {
   clientIp: string;
   ipSubnet: string;
   userAgent: string;
-  method: 'password' | 'totp' | 'passkey';
+  method: "password" | "totp" | "passkey";
 }
 
-const PRIVATE_HOSTNAME_SUFFIXES = ['.local', '.internal', '.localhost', '.arpa'];
+const PRIVATE_HOSTNAME_SUFFIXES = [
+  ".local",
+  ".internal",
+  ".localhost",
+  ".arpa",
+];
 
 function isPrivateOrDisallowedIpLiteral(host: string): boolean {
-  const clean = host.replace(/^\[|\]$/g, '').toLowerCase();
+  const clean = host.replace(/^\[|\]$/g, "").toLowerCase();
 
   if (
-    clean === 'localhost' ||
-    clean === '0.0.0.0' ||
-    clean === '::' ||
-    clean === '::1'
+    clean === "localhost" ||
+    clean === "0.0.0.0" ||
+    clean === "::" ||
+    clean === "::1"
   ) {
     return true;
   }
@@ -48,12 +53,16 @@ export function validateSecurityWebhookUrl(rawUrl?: string | null): URL | null {
     return null;
   }
 
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
     return null;
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (!host || !host.includes('.') || PRIVATE_HOSTNAME_SUFFIXES.some((s) => host.endsWith(s))) {
+  if (
+    !host ||
+    !host.includes(".") ||
+    PRIVATE_HOSTNAME_SUFFIXES.some((s) => host.endsWith(s))
+  ) {
     return null;
   }
 
@@ -68,7 +77,9 @@ export function validateSecurityWebhookUrl(rawUrl?: string | null): URL | null {
  * Dispatch an unrecognized-device security alert to the configured external webhook
  * (compatible with Slack, Discord, and generic JSON webhook receivers).
  */
-export async function sendSecurityAlertWebhook(alert: SecurityAnomalyAlert): Promise<boolean> {
+export async function sendSecurityAlertWebhook(
+  alert: SecurityAnomalyAlert,
+): Promise<boolean> {
   const rawUrl = process.env.SECURITY_ALERT_WEBHOOK_URL;
   if (!rawUrl?.trim()) {
     return false;
@@ -76,12 +87,14 @@ export async function sendSecurityAlertWebhook(alert: SecurityAnomalyAlert): Pro
 
   const webhookUrl = validateSecurityWebhookUrl(rawUrl);
   if (!webhookUrl) {
-    console.warn('[SECURITY-ALERT] SECURITY_ALERT_WEBHOOK_URL rejected by SSRF guard (requires public HTTPS URL).');
+    console.warn(
+      "[SECURITY-ALERT] SECURITY_ALERT_WEBHOOK_URL rejected by SSRF guard (requires public HTTPS URL).",
+    );
     return false;
   }
 
   const parsedUa = parseUserAgent(alert.userAgent);
-  const appTitle = process.env.TITLE?.trim() || 'NayPict';
+  const appTitle = process.env.TITLE?.trim() || "NayPict";
   const summary =
     `[${appTitle} Security Alert] Unrecognized sign-in for "${alert.username}" via ${alert.method} ` +
     `(IP subnet: ${alert.ipSubnet}, Device: ${parsedUa.label})`;
@@ -90,7 +103,7 @@ export async function sendSecurityAlertWebhook(alert: SecurityAnomalyAlert): Pro
     text: summary,
     content: summary,
     event: alert.action,
-    severity: 'WARNING',
+    severity: "WARNING",
     username: alert.username,
     userId: alert.userId,
     method: alert.method,
@@ -102,28 +115,36 @@ export async function sendSecurityAlertWebhook(alert: SecurityAnomalyAlert): Pro
   };
 
   try {
-    const host = webhookUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const host = webhookUrl.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (!isValidIp(host)) {
       const addresses = await dns.lookup(host, { all: true });
-      if (!addresses.length || addresses.some((addr) => isPrivateOrReservedIp(addr.address))) {
-        console.warn('[SECURITY-ALERT] SECURITY_ALERT_WEBHOOK_URL resolved to disallowed private/internal IP.');
+      if (
+        !addresses.length ||
+        addresses.some((addr) => isPrivateOrReservedIp(addr.address))
+      ) {
+        console.warn(
+          "[SECURITY-ALERT] SECURITY_ALERT_WEBHOOK_URL resolved to disallowed private/internal IP.",
+        );
         return false;
       }
     }
 
     const res = await fetch(webhookUrl.toString(), {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'NayPict-Security-Monitor/1.0',
+        "Content-Type": "application/json",
+        "User-Agent": "NayPict-Security-Monitor/1.0",
       },
       body: JSON.stringify(payload),
-      redirect: 'error',
+      redirect: "error",
       signal: AbortSignal.timeout(3000),
     });
     return res.ok;
   } catch (err) {
-    console.warn('[SECURITY-ALERT] Failed to deliver security anomaly webhook:', err);
+    console.warn(
+      "[SECURITY-ALERT] Failed to deliver security anomaly webhook:",
+      err,
+    );
     return false;
   }
 }
@@ -176,7 +197,10 @@ export async function sendSecurityAuditSink(
     }
     return response.ok;
   } catch (error) {
-    console.warn("[SECURITY-AUDIT] Failed to deliver record to external sink:", error);
+    console.warn(
+      "[SECURITY-AUDIT] Failed to deliver record to external sink:",
+      error,
+    );
     return false;
   }
 }
