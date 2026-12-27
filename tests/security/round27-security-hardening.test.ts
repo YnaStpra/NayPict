@@ -68,13 +68,13 @@ describe('Round 27 Security Hardening Suite', () => {
       const filePath = path.join(process.cwd(), 'src/server/api/storage-api.ts');
       const content = fs.readFileSync(filePath, 'utf-8');
       
-      const setHandler = content.split("app.post('/storage/set'")[1].slice(0, 300);
+      const setHandler = content.split(/app\.post\(["']\/storage\/set["']/)[1]?.slice(0, 300) ?? '';
       assert.ok(
         setHandler.includes('sudoService.requireSudo(getUserId())'),
         'POST /storage/set must enforce sudoService.requireSudo'
       );
 
-      const deleteHandler = content.split("app.post('/storage/delete'")[1].slice(0, 300);
+      const deleteHandler = content.split(/app\.post\(["']\/storage\/delete["']/)[1]?.slice(0, 300) ?? '';
       assert.ok(
         deleteHandler.includes('sudoService.requireSudo(getUserId())'),
         'POST /storage/delete must enforce sudoService.requireSudo'
@@ -132,11 +132,11 @@ describe('Round 27 Security Hardening Suite', () => {
       const filePath = path.join(process.cwd(), 'src/server/api/user-api.ts');
       const content = fs.readFileSync(filePath, 'utf-8');
       assert.ok(
-        content.includes("app.post('/user/sudo/drop'"),
+        /app\.post\(["']\/user\/sudo\/drop["']/.test(content),
         'user-api must register POST /user/sudo/drop'
       );
       assert.ok(
-        content.includes("action: 'USER_SUDO_DROP'"),
+        /action:\s*["']USER_SUDO_DROP["']/.test(content),
         'POST /user/sudo/drop must emit USER_SUDO_DROP audit log'
       );
     });

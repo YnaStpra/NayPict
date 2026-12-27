@@ -180,8 +180,12 @@ describe("Round 34 Security Hardening Suite", () => {
         "utf8",
       );
 
-      assert.ok(userApiSrc.includes("app.post('/user/sudo/passkey/options'"));
-      assert.ok(userApiSrc.includes("app.post('/user/sudo/passkey/verify'"));
+      assert.ok(
+        /app\.post\(["']\/user\/sudo\/passkey\/options["']/.test(userApiSrc),
+      );
+      assert.ok(
+        /app\.post\(["']\/user\/sudo\/passkey\/verify["']/.test(userApiSrc),
+      );
       assert.ok(webauthnSrc.includes("verifySudoAssertion"));
       assert.ok(webauthnSrc.includes("sudoService.grantSudo(userId)"));
       assert.ok(csrfSrc.includes("'/user/sudo/passkey/verify'"));

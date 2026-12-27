@@ -7,9 +7,19 @@ import { logSecurityAudit } from '@/server/lib/audit';
 import { resolveWebauthnRpConfig } from '@/server/lib/webauthn-rp';
 import { sudoService } from '@/server/service/sudo-service';
 import { webauthnService } from '@/server/service/webauthn-service';
-import { loginRateLimiter } from '@/server/lib/rate-limiter';
+import { loginRateLimiter, sudoRateLimiter } from '@/server/lib/rate-limiter';
 import { setLoginAuthCookies } from '@/server/api/login-api';
 import type { HonoEnv } from '../hono/type';
+
+async function enforceWebauthnWriteRateLimit(c: Context, userId: string): Promise<Response | null> {
+  const clientIp = getClientIp(c);
+  const limitCheck = await sudoRateLimiter.consume(`${userId}:${clientIp}`);
+  if (!limitCheck.allowed) {
+    c.header('Retry-After', String(Math.ceil(limitCheck.resetMs / 1000)));
+    return c.json(result.fail('Too many passkey management attempts. Please try again later.', 429), 429);
+  }
+  return null;
+}
 
 export function registerWebauthnApi(app: Hono<HonoEnv>) {
   // List registered passkeys for the current authenticated user
@@ -26,6 +36,8 @@ export function registerWebauthnApi(app: Hono<HonoEnv>) {
   app.post('/webauthn/register/options', async (c: Context) => {
     const userId = getUserId();
     await sudoService.requireSudo(userId);
+    const limited = await enforceWebauthnWriteRateLimit(c, userId!);
+    if (limited) return limited;
 
     const rp = resolveWebauthnRpConfig(c);
     const options = await webauthnService.createRegistrationOptions(userId!, rp);
@@ -36,6 +48,8 @@ export function registerWebauthnApi(app: Hono<HonoEnv>) {
   app.post('/webauthn/register/verify', async (c: Context) => {
     const userId = getUserId();
     await sudoService.requireSudo(userId);
+    const limited = await enforceWebauthnWriteRateLimit(c, userId!);
+    if (limited) return limited;
 
     const body = await c.req.json<{ response: RegistrationResponseJSON; name?: string }>();
     const credential = await webauthnService.verifyAndSaveRegistration(userId!, body.response, body.name);
@@ -55,6 +69,8 @@ export function registerWebauthnApi(app: Hono<HonoEnv>) {
   app.post('/webauthn/credential/delete', async (c: Context) => {
     const userId = getUserId();
     await sudoService.requireSudo(userId);
+    const limited = await enforceWebauthnWriteRateLimit(c, userId!);
+    if (limited) return limited;
 
     const { id } = await c.req.json<{ id: string }>();
     await webauthnService.deleteCredential(id, userId!);

@@ -270,8 +270,8 @@ describe('Round 25 Advanced Security Hardening Suite', () => {
 
       const userApiPath = path.join(process.cwd(), 'src/server/api/user-api.ts');
       const userApiContent = fs.readFileSync(userApiPath, 'utf-8');
-      assert.ok(userApiContent.includes("app.post('/user/sudo'"), 'user-api must expose POST /user/sudo');
-      assert.ok(userApiContent.includes("app.get('/user/sudo/status'"), 'user-api must expose GET /user/sudo/status');
+      assert.ok(/app\.post\(["']\/user\/sudo["']/.test(userApiContent), 'user-api must expose POST /user/sudo');
+      assert.ok(/app\.get\(["']\/user\/sudo\/status["']/.test(userApiContent), 'user-api must expose GET /user/sudo/status');
       assert.ok(userApiContent.includes('sudoRateLimiter'), 'user-api must enforce sudoRateLimiter');
     });
   });

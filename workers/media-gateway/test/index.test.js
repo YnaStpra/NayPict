@@ -258,3 +258,28 @@ test("GET enforces signed token with valid exp when MEDIA_GATEWAY_SECRET is conf
   assert.equal(missingTokenRes.status, 401)
   assert.deepEqual(bucket.requestedKeys, [])
 })
+
+test("GET downgrades unsafe Content-Type metadata to application/octet-stream", async () => {
+  const mediaBucket = {
+    async get(key) {
+      return {
+        key,
+        size: 13,
+        httpEtag: '"unsafe-etag"',
+        uploaded: new Date("2026-01-01T00:00:00.000Z"),
+        writeHttpMetadata(headers) {
+          headers.set("Content-Type", "text/html; charset=utf-8")
+        },
+        body: new TextEncoder().encode("<svg></svg>"),
+      }
+    },
+    async head() { return null },
+  }
+  const context = createContext()
+  const request = new Request("https://media.example.com/previews/aa/unsafe.jpg", {
+    headers: { Origin: APP_URL },
+  })
+  const response = await worker.fetch(request, { APP_URL, MEDIA_BUCKET: mediaBucket }, context)
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("Content-Type"), "application/octet-stream")
+})

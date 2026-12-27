@@ -260,8 +260,8 @@ describe("Round 28 Security Hardening Suite", () => {
       const filePath = path.join(process.cwd(), "src/server/api/user-api.ts");
       const content = fs.readFileSync(filePath, "utf-8");
       assert.ok(
-        content.includes(
-          "sudoService.verifySudo(currentUserId, body.password, body.code)",
+        /sudoService\.verifySudo\(\s*currentUserId,\s*body\.password,\s*body\.code,?\s*\)/.test(
+          content,
         ),
         "POST /user/sudo must pass body.code to verifySudo",
       );

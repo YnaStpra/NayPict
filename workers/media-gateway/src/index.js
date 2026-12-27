@@ -7,6 +7,18 @@ const ALLOW_METHODS = "GET, HEAD, OPTIONS"
 const ALLOW_HEADERS = "Accept, If-Match, If-Modified-Since, If-None-Match, If-Unmodified-Since, Range"
 const EXPOSE_HEADERS = "Content-Length, Content-Type, Content-Range, ETag, Last-Modified, Accept-Ranges"
 const PUBLIC_CACHE_CONTROL = "public, max-age=31536000, immutable"
+const SAFE_MEDIA_CONTENT_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+])
 
 // Resolve APP_URL to one canonical HTTP origin and fail closed for invalid configuration.
 function resolveAllowedOrigin(appUrl) {
@@ -164,6 +176,12 @@ function buildObjectHeaders(object, allowedOrigin, requestOrigin, env) {
 
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/octet-stream")
+  } else {
+    const rawType = headers.get("Content-Type").split(";")[0].trim().toLowerCase()
+    headers.set(
+      "Content-Type",
+      SAFE_MEDIA_CONTENT_TYPES.has(rawType) ? rawType : "application/octet-stream"
+    )
   }
 
   return headers

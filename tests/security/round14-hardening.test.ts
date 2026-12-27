@@ -337,7 +337,9 @@ describe("Round 14 Security Hardening Suite", () => {
         "utf-8",
       );
       assert.ok(
-        loginSource.includes("crypto.randomBytes(32).toString('base64url')"),
+        /crypto\.randomBytes\(32\)\.toString\(["']base64url["']\)/.test(
+          loginSource,
+        ),
       );
       assert.equal(/const tempToken = createId\(\)/.test(loginSource), false);
     });

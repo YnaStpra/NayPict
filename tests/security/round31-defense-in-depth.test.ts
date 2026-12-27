@@ -36,9 +36,9 @@ describe("Round 31 Defense-in-Depth Hardening Suite", () => {
         "utf8",
       );
       for (const route of ["/user/add", "/user/set", "/user/setUserPassword"]) {
-        const idx = userApi.indexOf(`app.post('${route}'`);
-        assert.notEqual(idx, -1, `${route} must exist`);
-        const slice = userApi.slice(idx, idx + 300);
+        const match = new RegExp(`app\\.post\\(["']${route}["']`).exec(userApi);
+        assert.ok(match, `${route} must exist`);
+        const slice = userApi.slice(match.index, match.index + 300);
         assert.ok(
           slice.includes("sudoService.requireSudo(currentUserId)"),
           `${route} must enforce requireSudo`,
@@ -68,9 +68,9 @@ describe("Round 31 Defense-in-Depth Hardening Suite", () => {
         "utf8",
       );
       for (const route of ["/storage/add", "/storage/toggleStatus"]) {
-        const idx = storageApi.indexOf(`app.post('${route}'`);
-        assert.notEqual(idx, -1, `${route} must exist`);
-        const slice = storageApi.slice(idx, idx + 300);
+        const match = new RegExp(`app\\.post\\(["']${route}["']`).exec(storageApi);
+        assert.ok(match, `${route} must exist`);
+        const slice = storageApi.slice(match.index, match.index + 300);
         assert.ok(
           slice.includes("sudoService.requireSudo"),
           `${route} must enforce requireSudo`,
