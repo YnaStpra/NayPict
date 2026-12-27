@@ -336,48 +336,8 @@ const commentService = {
         createTime: now,
       });
     } catch (insertErr) {
-      console.warn('[COMMENT] Error inserting comment, ensuring table exists:', insertErr);
-      if (process.env.DATABASE_URL) {
-        try {
-          const { neon } = await import('@neondatabase/serverless');
-          const sql = neon(process.env.DATABASE_URL);
-          await sql`
-            CREATE TABLE IF NOT EXISTS "comment" (
-              "comment_id" text PRIMARY KEY NOT NULL,
-              "photo_id" text NOT NULL,
-              "name" text NOT NULL,
-              "content" text NOT NULL,
-              "reply_content" text,
-              "reply_time" timestamp,
-              "visitor_id" text DEFAULT '',
-              "session_id" text DEFAULT '',
-              "ip" text DEFAULT '',
-              "create_time" timestamp DEFAULT now() NOT NULL
-            );
-          `;
-          await sql`ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "visitor_id" text DEFAULT '';`;
-          await sql`ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "session_id" text DEFAULT '';`;
-          await sql`ALTER TABLE "comment" ADD COLUMN IF NOT EXISTS "ip" text DEFAULT '';`;
-          await sql`CREATE INDEX IF NOT EXISTS "comment_photo_id_idx" ON "comment" ("photo_id");`;
-          await sql`CREATE INDEX IF NOT EXISTS "idx_comment_visitor_id" ON "comment" ("visitor_id");`;
-          await sql`CREATE INDEX IF NOT EXISTS "idx_comment_session_id" ON "comment" ("session_id");`;
-          await orm.insert(commentTab).values({
-            commentId,
-            photoId,
-            name,
-            content,
-            visitorId: params.visitorId || null,
-            sessionId: params.sessionId || null,
-            ip: clientIp || null,
-            createTime: now,
-          });
-        } catch (retryErr) {
-          console.error('[COMMENT] Failed to insert comment after ensuring table:', retryErr);
-          throw new BizError('system.internalError');
-        }
-      } else {
-        throw new BizError('system.internalError');
-      }
+      console.error('[COMMENT] Failed to insert comment:', insertErr);
+      throw new BizError('system.internalError');
     }
 
     const newCommentVo: CommentVo = {

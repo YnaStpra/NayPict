@@ -48,6 +48,7 @@ export function registerTotpApi(app: Hono<HonoEnv>) {
     const clientIp = getClientIp(c);
     const rateLimit = await totpVerifyRateLimiter.consume(`${userId}:${clientIp}`);
     if (!rateLimit.allowed) {
+      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
       return c.json(result.fail('totp.tooManyAttempts', 429), 429);
     }
 
@@ -71,6 +72,7 @@ export function registerTotpApi(app: Hono<HonoEnv>) {
     const clientIp = getClientIp(c);
     const rateLimit = await totpVerifyRateLimiter.consume(`${userId}:${clientIp}`);
     if (!rateLimit.allowed) {
+      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
       return c.json(result.fail('totp.tooManyAttempts', 429), 429);
     }
 

@@ -237,6 +237,7 @@ function uploadPhotoAdd(
 
     request.onerror = () => reject(new Error("Failed to connect to server (Network error)"))
     request.open("POST", "/api/photo/add")
+    request.setRequestHeader("X-Requested-With", "XMLHttpRequest")
     request.withCredentials = true
     onAbort?.(() => request.abort())
     request.send(formData)
@@ -1039,6 +1040,9 @@ export function PhotoUploadDialog() {
           checksum,
           thumbnailType: derivatives.thumbnailMime || 'image/webp',
           storageId: targetPhotoStorageId || undefined,
+          size: fileToUpload.size,
+          previewSize: derivatives.previewBlob.size,
+          thumbnailSize: derivatives.thumbnailBlob.size,
         })
 
         // 1. Upload original photo directly to storage

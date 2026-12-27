@@ -10,6 +10,13 @@ import { totpService } from './totp-service';
 const SUDO_CACHE_PREFIX = 'sudo_session_';
 export const SUDO_TTL_SECONDS = 900; // 15 minutes validity window
 
+function isSudoBypassed(): boolean {
+  return (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.ENABLE_SUDO_MODE?.trim().toLowerCase() === 'false'
+  );
+}
+
 function resolveSudoCacheKey(userId: string): string {
   const sessionUuid = getSessionUuid();
   return sessionUuid ? `${SUDO_CACHE_PREFIX}${userId}_${sessionUuid}` : `${SUDO_CACHE_PREFIX}${userId}`;
@@ -106,7 +113,7 @@ export const sudoService = {
       return { active: false, remainingSeconds: 0 };
     }
 
-    if (process.env.ENABLE_SUDO_MODE !== 'true') {
+    if (isSudoBypassed()) {
       return { active: true, remainingSeconds: 86400 };
     }
 
@@ -131,15 +138,14 @@ export const sudoService = {
 
   /**
    * Guards high-risk administrative operations.
-   * If Sudo Mode is enabled via ENABLE_SUDO_MODE=true, requires session elevation.
-   * Otherwise (default for streamlined single-admin operations), any authenticated administrator is directly authorized.
+   * Enforces Sudo Mode elevation by default (fail-closed); only bypassable outside production via ENABLE_SUDO_MODE=false.
    */
   async requireSudo(userId?: string): Promise<void> {
     if (!userId) {
       throw new BizError('auth.failed', 401);
     }
 
-    if (process.env.ENABLE_SUDO_MODE !== 'true') {
+    if (isSudoBypassed()) {
       return;
     }
 

@@ -148,6 +148,8 @@ interface PhotoPresignedPhotoUploadUrlsBo {
   thumbnailType?: string;
   storageId?: string;
   size?: number;
+  previewSize?: number;
+  thumbnailSize?: number;
 }
 
 interface PhotoAddDirectBo {

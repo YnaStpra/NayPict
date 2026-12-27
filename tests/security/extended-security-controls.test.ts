@@ -225,4 +225,61 @@ describe("Extended security controls", () => {
     assert.match(session, /SESSION_ANOMALY|ANOMALY_REVOKE/);
     assert.match(workflow, /CycloneDX|cyclonedx/);
   });
+
+  it("enforces fail-closed sudo mode by default, derivative presign bounds, CSRF upload header, rate limits, and zero comment runtime DDL", async () => {
+    const { sudoService } = await import("@/server/service/sudo-service");
+    const { cache } = await import("@/server/infra/cache");
+    const origCacheGet = cache.get;
+    const env = process.env as Record<string, string | undefined>;
+    const oldEnableSudo = env.ENABLE_SUDO_MODE;
+    try {
+      delete env.ENABLE_SUDO_MODE;
+      cache.get = (async () => null) as typeof cache.get;
+      await assert.rejects(
+        () => sudoService.requireSudo("admin-without-env-toggle"),
+        (err: unknown) => err instanceof BizError && err.code === 403 && err.message === "auth.sudoRequired",
+      );
+    } finally {
+      cache.get = origCacheGet;
+      if (oldEnableSudo === undefined) delete env.ENABLE_SUDO_MODE;
+      else env.ENABLE_SUDO_MODE = oldEnableSudo;
+    }
+
+    await assert.rejects(
+      () =>
+        photoService.getPresignedPhotoUploadUrls(
+          {
+            filename: "photo.jpg",
+            fileType: "image/jpeg",
+            checksum: "a".repeat(64),
+            previewSize: -1,
+          },
+          "admin-user",
+        ),
+      (err: unknown) => err instanceof BizError && err.message === "param.invalid",
+    );
+
+    const root = process.cwd();
+    const uploadDialog = fs.readFileSync(
+      path.join(root, "src/components/photo/photo-upload-dialog.tsx"),
+      "utf8",
+    );
+    const commentService = fs.readFileSync(
+      path.join(root, "src/server/service/comment-service.ts"),
+      "utf8",
+    );
+    const webauthnApi = fs.readFileSync(
+      path.join(root, "src/server/api/webauthn-api.ts"),
+      "utf8",
+    );
+    const totpApi = fs.readFileSync(
+      path.join(root, "src/server/api/totp-api.ts"),
+      "utf8",
+    );
+
+    assert.match(uploadDialog, /setRequestHeader\(["']X-Requested-With["']/);
+    assert.equal(/CREATE TABLE|ALTER TABLE/i.test(commentService), false);
+    assert.match(webauthnApi, /enforceWebauthnWriteRateLimit/);
+    assert.match(totpApi, /Retry-After/);
+  });
 });
