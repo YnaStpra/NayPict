@@ -310,11 +310,9 @@ const commentService = {
     }
 
     // 7. Distributed Rate Limiting Protection: max 10 comments per minute per IP
-    if (clientIp) {
-      const rateLimit = await commentRateLimiter.consume(clientIp);
-      if (!rateLimit.allowed) {
-        throw new BizError('comment.rateLimited');
-      }
+    const rateLimit = await commentRateLimiter.consume(clientIp?.trim() || 'unknown');
+    if (!rateLimit.allowed) {
+      throw new BizError('comment.rateLimited', 429);
     }
 
     // 8. Cache duplicate key to enforce cooldown

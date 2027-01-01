@@ -6,6 +6,17 @@ import { logSecurityAudit } from '@/server/lib/audit';
 import { albumService } from '@/server/service/album-service';
 import { sudoService } from '@/server/service/sudo-service';
 import {
+  albumAddPhotoRequestSchema,
+  albumAddRequestSchema,
+  albumIdRequestSchema,
+  albumRemovePhotoRequestSchema,
+  albumReorderRequestSchema,
+  albumSetCoverRequestSchema,
+  albumSetNameRequestSchema,
+  albumTogglePinPhotoRequestSchema,
+  parseValidatedJson,
+} from '@/server/lib/request-validation';
+import {
   type AlbumAddBo,
   type AlbumAddPhotoBo,
   type AlbumArchiveBo,
@@ -62,63 +73,63 @@ export function registerAlbumApi(app: Hono<HonoEnv>) {
 
   // Add photo album.
   app.post('/album/add', async (c: Context) => {
-    const body = await c.req.json<AlbumAddBo>();
+    const body = await parseValidatedJson(c, albumAddRequestSchema, 16 * 1024) as AlbumAddBo;
     const album = await albumService.add(body, getUserId());
     return c.json(result.ok(album));
   });
 
   // Set or auto-select album cover.
   app.post('/album/setCover', async (c: Context) => {
-    const body = await c.req.json<AlbumSetCoverBo>();
+    const body = await parseValidatedJson(c, albumSetCoverRequestSchema, 16 * 1024) as AlbumSetCoverBo;
     await albumService.setCover(body, getUserId());
     return c.json(result.ok());
   });
 
   // Query cover photo candidates for an album.
   app.post('/album/coverCandidates', async (c: Context) => {
-    const { albumId } = await c.req.json<{ albumId: string }>();
+    const { albumId } = await parseValidatedJson(c, albumIdRequestSchema, 8 * 1024);
     const candidates = await albumService.getCoverCandidates(albumId, getUserId());
     return c.json(result.ok(candidates));
   });
 
   // Add photos to album.
   app.post('/album/addPhoto', async (c: Context) => {
-    const body = await c.req.json<AlbumAddPhotoBo>();
+    const body = await parseValidatedJson(c, albumAddPhotoRequestSchema, 64 * 1024) as AlbumAddPhotoBo;
     const data = await albumService.addPhoto(body, getUserId());
     return c.json(result.ok(data));
   });
 
   // Remove photo associations from album.
   app.post('/album/removePhoto', async (c: Context) => {
-    const body = await c.req.json<AlbumRemovePhotoBo>();
+    const body = await parseValidatedJson(c, albumRemovePhotoRequestSchema, 64 * 1024) as AlbumRemovePhotoBo;
     await albumService.removePhoto(body, getUserId());
     return c.json(result.ok());
   });
 
   // Toggle photo pin status in album (Max 3 pinned photos per album).
   app.post('/album/togglePinPhoto', async (c: Context) => {
-    const body = await c.req.json<AlbumTogglePinPhotoBo>();
+    const body = await parseValidatedJson(c, albumTogglePinPhotoRequestSchema, 8 * 1024) as AlbumTogglePinPhotoBo;
     const data = await albumService.togglePinPhoto(body, getUserId());
     return c.json(result.ok(data));
   });
 
   // Modify album name.
   app.post('/album/setName', async (c: Context) => {
-    const body = await c.req.json<AlbumSetNameBo>();
+    const body = await parseValidatedJson(c, albumSetNameRequestSchema, 16 * 1024) as AlbumSetNameBo;
     await albumService.setName(body, getUserId());
     return c.json(result.ok());
   });
 
   // Reorder albums according to admin's custom grid arrangement.
   app.post('/album/reorder', async (c: Context) => {
-    const body = await c.req.json<AlbumReorderBo>();
+    const body = await parseValidatedJson(c, albumReorderRequestSchema, 64 * 1024) as AlbumReorderBo;
     await albumService.reorder(body, getUserId());
     return c.json(result.ok());
   });
 
   // Archive album.
   app.post('/album/archive', async (c: Context) => {
-    const body = await c.req.json<AlbumArchiveBo>();
+    const body = await parseValidatedJson(c, albumIdRequestSchema, 8 * 1024) as AlbumArchiveBo;
     const userId = getUserId();
     await albumService.archive(body, userId);
     logSecurityAudit({
@@ -132,7 +143,7 @@ export function registerAlbumApi(app: Hono<HonoEnv>) {
 
   // Unarchive album.
   app.post('/album/unarchive', async (c: Context) => {
-    const body = await c.req.json<AlbumArchiveBo>();
+    const body = await parseValidatedJson(c, albumIdRequestSchema, 8 * 1024) as AlbumArchiveBo;
     const userId = getUserId();
     await albumService.unarchive(body, userId);
     logSecurityAudit({
@@ -148,7 +159,7 @@ export function registerAlbumApi(app: Hono<HonoEnv>) {
   app.post('/album/delete', async (c: Context) => {
     const userId = getUserId();
     await sudoService.requireSudo(userId);
-    const body = await c.req.json<AlbumDeleteBo>();
+    const body = await parseValidatedJson(c, albumIdRequestSchema, 8 * 1024) as AlbumDeleteBo;
     await albumService.delete(body, userId);
     logSecurityAudit({
       action: 'ALBUM_DELETE',

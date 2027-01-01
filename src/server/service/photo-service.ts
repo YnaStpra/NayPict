@@ -535,6 +535,91 @@ async function readStorageBodyToBuffer(body: unknown): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+function resolveValidatedPresignSize(
+  rawSize: number | undefined,
+  maxBytes: number,
+): number | undefined {
+  if (rawSize === undefined) return undefined;
+  if (typeof rawSize !== "number" || !Number.isFinite(rawSize) || rawSize <= 0) {
+    throw new BizError("param.invalid");
+  }
+  if (rawSize > maxBytes) {
+    throw new BizError("photo.fileTooLarge");
+  }
+  return rawSize;
+}
+
+function resolveExpectedDerivativeMime(
+  derivativeKey: string,
+  declaredMime?: string,
+): string {
+  if (declaredMime && ALLOWED_THUMBNAIL_MIMES.has(declaredMime)) {
+    return declaredMime;
+  }
+  const lower = derivativeKey.toLowerCase();
+  if (lower.endsWith(".avif")) return "image/avif";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".png")) return "image/png";
+  return "image/jpeg";
+}
+
+async function verifyUploadedDerivativeObject(params: {
+  derivativeKey: string;
+  storageId: string;
+  maxBytes: number;
+  expectedMime: string;
+  userId: string;
+  cleanup: () => Promise<unknown>;
+}): Promise<void> {
+  const { derivativeKey, storageId, maxBytes, expectedMime, userId, cleanup } = params;
+  const derivativeHead = await storage.head(derivativeKey, storageId);
+  if (
+    !derivativeHead.exists ||
+    (derivativeHead.size && derivativeHead.size > maxBytes)
+  ) {
+    await cleanup().catch(() => {});
+    throw new BizError("photo.uploadFailed", 400);
+  }
+
+  const derivativeMime = derivativeHead.contentType
+    ?.split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  if (
+    derivativeMime &&
+    derivativeMime !== "application/octet-stream" &&
+    !ALLOWED_THUMBNAIL_MIMES.has(derivativeMime)
+  ) {
+    await cleanup().catch(() => {});
+    logSecurityAudit({
+      action: "UPLOAD_QUARANTINE_BLOCKED",
+      userId,
+      targetId: derivativeKey,
+      details: { reason: "content_type", declaredMime: derivativeMime },
+    });
+    throw new BizError("photo.invalidFileType", 400);
+  }
+
+  const derivativeHeaderObj = await storage.get(
+    derivativeKey,
+    storageId,
+    "bytes=0-63",
+  );
+  const derivativeHeaderBuf = (
+    await readStorageBodyToBuffer(derivativeHeaderObj.body)
+  ).subarray(0, 64);
+  if (!verifyUploadedHeaderMagicBytes(derivativeHeaderBuf, expectedMime)) {
+    await cleanup().catch(() => {});
+    logSecurityAudit({
+      action: "UPLOAD_QUARANTINE_BLOCKED",
+      userId,
+      targetId: derivativeKey,
+      details: { reason: "magic_bytes", declaredMime: expectedMime },
+    });
+    throw new BizError("photo.invalidFileType", 400);
+  }
+}
+
 const photoService = {
   // Query photos by page (publicly for guests or admin-scoped for logged-in administrators).
   async list(params: PhotoListBo, userId?: string): Promise<PageVo<PhotoVo>> {
@@ -1423,7 +1508,7 @@ const photoService = {
 
   // Generate presigned PUT URL for direct-to-storage upload (S3 / Cloudflare R2).
   async getPresignedUploadUrl(
-    params: { filename: string; fileType: string; storageId?: string },
+    params: { filename: string; fileType: string; storageId?: string; size?: number },
     userId?: string,
   ): Promise<{ uploadUrl: string; key: string; storageId: string }> {
     if (!userId) {
@@ -1440,6 +1525,11 @@ const photoService = {
       throw new BizError("photo.invalidFileType");
     }
 
+    const maxBytes = ALLOWED_VIDEO_MIMES.has(fileType)
+      ? 2 * 1024 * 1024 * 1024
+      : 500 * 1024 * 1024;
+    const safeSize = resolveValidatedPresignSize(params.size, maxBytes);
+
     const targetStorage = await resolveTargetStorage(params.storageId);
 
     const key = await this.resolvePhotoKey(userId, filename);
@@ -1447,6 +1537,7 @@ const photoService = {
       key,
       fileType,
       targetStorage.storageId,
+      safeSize,
     );
 
     return {
@@ -1495,20 +1586,6 @@ const photoService = {
     if (!/^[a-fA-F0-9]{32,64}$/.test(checksum)) {
       throw new BizError("photo.checksumInvalid");
     }
-
-    const resolveValidatedPresignSize = (
-      rawSize: number | undefined,
-      maxBytes: number,
-    ): number | undefined => {
-      if (rawSize === undefined) return undefined;
-      if (typeof rawSize !== "number" || !Number.isFinite(rawSize) || rawSize <= 0) {
-        throw new BizError("param.invalid");
-      }
-      if (rawSize > maxBytes) {
-        throw new BizError("photo.fileTooLarge");
-      }
-      return rawSize;
-    };
 
     const originalSize = resolveValidatedPresignSize(
       params.size,
@@ -2212,6 +2289,8 @@ const photoService = {
     const videoStorage = await resolveTargetStorage(storageId, {
       requireEnabled: true,
     });
+    const cleanupRejectedVideoUpload = () =>
+      cleanupUnusedKeys([key, cleanVideoThumbKey], videoStorage.storageId);
 
     // Security: Verify video object exists in storage and validate binary container magic bytes
     try {
@@ -2220,10 +2299,7 @@ const photoService = {
         throw new BizError("photo.uploadFailed", 400);
       }
       if (headCheck.size !== undefined && headCheck.size !== size) {
-        await cleanupUnusedKeys(
-          [key, cleanVideoThumbKey],
-          videoStorage.storageId,
-        ).catch(() => {});
+        await cleanupRejectedVideoUpload().catch(() => {});
         logSecurityAudit({
           action: "UPLOAD_QUARANTINE_BLOCKED",
           userId,
@@ -2237,6 +2313,7 @@ const photoService = {
         throw new BizError("photo.uploadQuarantined", 400);
       }
       if (headCheck.size && headCheck.size > 2 * 1024 * 1024 * 1024) {
+        await cleanupRejectedVideoUpload().catch(() => {});
         throw new BizError("photo.fileTooLarge");
       }
       const headMime = headCheck.contentType
@@ -2248,6 +2325,13 @@ const photoService = {
         headMime !== "application/octet-stream" &&
         !ALLOWED_VIDEO_MIMES.has(headMime)
       ) {
+        await cleanupRejectedVideoUpload().catch(() => {});
+        logSecurityAudit({
+          action: "UPLOAD_QUARANTINE_BLOCKED",
+          userId,
+          targetId: key,
+          details: { reason: "content_type", declaredMime: headMime },
+        });
         throw new BizError("photo.invalidFileType", 400);
       }
       const headerObj = await storage.get(
@@ -2259,7 +2343,24 @@ const photoService = {
         await readStorageBodyToBuffer(headerObj.body)
       ).subarray(0, 64);
       if (!verifyUploadedHeaderMagicBytes(headerBuf, finalType)) {
+        await cleanupRejectedVideoUpload().catch(() => {});
+        logSecurityAudit({
+          action: "UPLOAD_QUARANTINE_BLOCKED",
+          userId,
+          targetId: key,
+          details: { reason: "magic_bytes", declaredMime: finalType },
+        });
         throw new BizError("photo.invalidFileType", 400);
+      }
+      if (cleanVideoThumbKey) {
+        await verifyUploadedDerivativeObject({
+          derivativeKey: cleanVideoThumbKey,
+          storageId: videoStorage.storageId,
+          maxBytes: 20 * 1024 * 1024,
+          expectedMime: resolveExpectedDerivativeMime(cleanVideoThumbKey),
+          userId,
+          cleanup: cleanupRejectedVideoUpload,
+        });
       }
     } catch (headErr) {
       if (headErr instanceof BizError) throw headErr;
@@ -2279,6 +2380,9 @@ const photoService = {
       try {
         const base64Data = posterBase64.replace(/^data:image\/\w+;base64,/, "");
         const posterBuffer = Buffer.from(base64Data, "base64");
+        if (posterBuffer.byteLength > 10 * 1024 * 1024) {
+          throw new BizError("photo.fileTooLarge", 413);
+        }
         const images = await processPhotoImages(posterBuffer, "image/jpeg");
         posterWidth = images.width;
         posterHeight = images.height;
@@ -2692,89 +2796,25 @@ const photoService = {
         });
         throw new BizError("photo.invalidFileType", 400);
       }
-      const resolveExpectedDerivativeMime = (
-        derivativeKey: string,
-        declaredMime?: string,
-      ): string => {
-        if (declaredMime && ALLOWED_THUMBNAIL_MIMES.has(declaredMime)) {
-          return declaredMime;
-        }
-        const lower = derivativeKey.toLowerCase();
-        if (lower.endsWith(".avif")) return "image/avif";
-        if (lower.endsWith(".webp")) return "image/webp";
-        if (lower.endsWith(".png")) return "image/png";
-        return "image/jpeg";
-      };
-
-      const verifyDerivativeObject = async (
-        derivativeKey: string,
-        maxBytes: number,
-        expectedMime: string,
-      ): Promise<void> => {
-        const derivativeHead = await storage.head(
-          derivativeKey,
-          photoStorage.storageId,
-        );
-        if (
-          !derivativeHead.exists ||
-          (derivativeHead.size && derivativeHead.size > maxBytes)
-        ) {
-          await cleanupRejectedUpload().catch(() => {});
-          throw new BizError("photo.uploadFailed", 400);
-        }
-
-        const derivativeMime = derivativeHead.contentType
-          ?.split(";")[0]
-          ?.trim()
-          .toLowerCase();
-        if (
-          derivativeMime &&
-          derivativeMime !== "application/octet-stream" &&
-          !ALLOWED_THUMBNAIL_MIMES.has(derivativeMime)
-        ) {
-          await cleanupRejectedUpload().catch(() => {});
-          logSecurityAudit({
-            action: "UPLOAD_QUARANTINE_BLOCKED",
-            userId,
-            targetId: derivativeKey,
-            details: { reason: "content_type", declaredMime: derivativeMime },
-          });
-          throw new BizError("photo.invalidFileType", 400);
-        }
-
-        const derivativeHeaderObj = await storage.get(
-          derivativeKey,
-          photoStorage.storageId,
-          "bytes=0-63",
-        );
-        const derivativeHeaderBuf = (
-          await readStorageBodyToBuffer(derivativeHeaderObj.body)
-        ).subarray(0, 64);
-        if (!verifyUploadedHeaderMagicBytes(derivativeHeaderBuf, expectedMime)) {
-          await cleanupRejectedUpload().catch(() => {});
-          logSecurityAudit({
-            action: "UPLOAD_QUARANTINE_BLOCKED",
-            userId,
-            targetId: derivativeKey,
-            details: { reason: "magic_bytes", declaredMime: expectedMime },
-          });
-          throw new BizError("photo.invalidFileType", 400);
-        }
-      };
-
       if (previewKey) {
-        await verifyDerivativeObject(
-          previewKey,
-          50 * 1024 * 1024,
-          "image/jpeg",
-        );
+        await verifyUploadedDerivativeObject({
+          derivativeKey: previewKey,
+          storageId: photoStorage.storageId,
+          maxBytes: 50 * 1024 * 1024,
+          expectedMime: "image/jpeg",
+          userId,
+          cleanup: cleanupRejectedUpload,
+        });
       }
       if (thumbnailKey) {
-        await verifyDerivativeObject(
-          thumbnailKey,
-          20 * 1024 * 1024,
-          resolveExpectedDerivativeMime(thumbnailKey, cleanThumbType),
-        );
+        await verifyUploadedDerivativeObject({
+          derivativeKey: thumbnailKey,
+          storageId: photoStorage.storageId,
+          maxBytes: 20 * 1024 * 1024,
+          expectedMime: resolveExpectedDerivativeMime(thumbnailKey, cleanThumbType),
+          userId,
+          cleanup: cleanupRejectedUpload,
+        });
       }
     } catch (headErr) {
       if (headErr instanceof BizError) throw headErr;

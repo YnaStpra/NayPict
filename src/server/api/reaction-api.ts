@@ -1,7 +1,6 @@
 import type { Hono, Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import result from '@/server/model/result';
-import BizError from '@/server/error/biz-error';
 import { reactionService } from '@/server/service/reaction-service';
 import { type PhotoReactionAddBo, type PhotoReactionsQueryBo } from '@/server/entity/bo/reaction';
 import { getClientIp } from '@/server/lib/ip';
@@ -30,7 +29,8 @@ export function registerReactionApi(app: Hono<HonoEnv>) {
     const clientIp = getClientIp(c);
     const rateLimit = await reactionRateLimiter.consume(clientIp);
     if (!rateLimit.allowed) {
-      throw new BizError('reaction.tooManyRequests');
+      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
+      return c.json(result.fail('reaction.tooManyRequests', 429), 429);
     }
 
     const body = await c.req.json<PhotoReactionAddBo>().catch(() => ({ photoId: '', visitorId: '', reactionType: 'love' as const }));

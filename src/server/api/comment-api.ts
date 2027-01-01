@@ -6,6 +6,14 @@ import { getClientIp } from '@/server/lib/ip';
 import { getUserId } from '@/server/security/context';
 import { logSecurityAudit } from '@/server/lib/audit';
 import { resolveSignedVisitorId } from '@/server/lib/visitor-cookie';
+import {
+  commentAddRequestSchema,
+  commentAdminListRequestSchema,
+  commentIdRequestSchema,
+  commentListRequestSchema,
+  commentReplyRequestSchema,
+  parseValidatedJson,
+} from '@/server/lib/request-validation';
 import type { HonoEnv } from '../hono/type';
 
 // This module registers public and administrative photo comment interfaces.
@@ -31,7 +39,7 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
   app.post('/photo/comment/list', async (c: Context) => {
     c.header('Cache-Control', 'public, max-age=5, s-maxage=15, stale-while-revalidate=60');
     c.header('CDN-Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60');
-    const { photoId } = await c.req.json<{ photoId: string }>().catch(() => ({ photoId: '' }));
+    const { photoId = '' } = await parseValidatedJson(c, commentListRequestSchema, 8 * 1024);
     const data = await commentService.listByPhotoId(photoId);
     return c.json(result.ok(data));
   });
@@ -39,7 +47,7 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
   // Add a new comment to a photo (RESTful route).
   app.post('/photos/:photoId/comments', async (c: Context) => {
     const photoId = c.req.param('photoId') ?? '';
-    const body = await c.req.json<CommentAddBo>().catch(() => ({ photoId: '', name: '', content: '' } as CommentAddBo));
+    const body = await parseValidatedJson(c, commentAddRequestSchema, 32 * 1024) as CommentAddBo;
     const clientIp = getClientIp(c);
     const visitorId = resolveSignedVisitorId(c);
     const sessionId = (body.sessionId?.trim() || '').slice(0, 64);
@@ -56,7 +64,7 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
 
   // Add a new comment to a photo (RPC style POST route).
   app.post('/photo/comment/add', async (c: Context) => {
-    const body = await c.req.json<CommentAddBo>().catch(() => ({ photoId: '', name: '', content: '' } as CommentAddBo));
+    const body = await parseValidatedJson(c, commentAddRequestSchema, 32 * 1024) as CommentAddBo;
     const clientIp = getClientIp(c);
     const visitorId = resolveSignedVisitorId(c);
     const sessionId = (body.sessionId?.trim() || '').slice(0, 64);
@@ -71,14 +79,14 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
 
   // Query all comments for Admin management (Admin only).
   app.post('/photo/comment/admin/list', async (c: Context) => {
-    const body = await c.req.json<CommentListAdminBo>().catch(() => ({}));
+    const body = await parseValidatedJson(c, commentAdminListRequestSchema, 16 * 1024) as CommentListAdminBo;
     const data = await commentService.listAllForAdmin(body);
     return c.json(result.ok(data));
   });
 
   // Admin replies to a comment (Admin only).
   app.post('/photo/comment/reply', async (c: Context) => {
-    const body = await c.req.json<CommentReplyBo>().catch(() => ({ commentId: '', replyContent: '' }));
+    const body = await parseValidatedJson(c, commentReplyRequestSchema, 16 * 1024) as CommentReplyBo;
     const data = await commentService.reply(body);
     logSecurityAudit({
       action: 'COMMENT_REPLY',
@@ -91,7 +99,7 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
 
   // Admin deletes a reply from a comment (Admin only).
   app.post('/photo/comment/reply/delete', async (c: Context) => {
-    const body = await c.req.json<{ commentId: string }>().catch(() => ({ commentId: '' }));
+    const body = await parseValidatedJson(c, commentIdRequestSchema, 8 * 1024);
     await commentService.deleteReply(body.commentId);
     logSecurityAudit({
       action: 'COMMENT_REPLY_DELETE',
@@ -104,7 +112,7 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
 
   // Delete a comment (Admin only).
   app.post('/photo/comment/delete', async (c: Context) => {
-    const body = await c.req.json<CommentDeleteBo>().catch(() => ({ commentId: '' }));
+    const body = await parseValidatedJson(c, commentIdRequestSchema, 8 * 1024) as CommentDeleteBo;
     await commentService.delete(body.commentId);
     logSecurityAudit({
       action: 'COMMENT_DELETE',
@@ -117,14 +125,14 @@ export function registerCommentApi(app: Hono<HonoEnv>) {
 
   // Toggle official photographer ❤️ heart on a comment (Admin only).
   app.post('/photo/comment/heart', async (c: Context) => {
-    const body = await c.req.json<{ commentId: string }>().catch(() => ({ commentId: '' }));
+    const body = await parseValidatedJson(c, commentIdRequestSchema, 8 * 1024);
     const isHearted = await commentService.toggleHeart(body.commentId);
     return c.json(result.ok({ isHearted }));
   });
 
   // Toggle pinning a comment to the top of the photo (Admin only).
   app.post('/photo/comment/pin', async (c: Context) => {
-    const body = await c.req.json<{ commentId: string }>().catch(() => ({ commentId: '' }));
+    const body = await parseValidatedJson(c, commentIdRequestSchema, 8 * 1024);
     const isPinned = await commentService.togglePin(body.commentId);
     logSecurityAudit({
       action: 'COMMENT_PIN',

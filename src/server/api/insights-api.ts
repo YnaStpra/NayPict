@@ -15,16 +15,23 @@ import type { HonoEnv } from '../hono/type';
 
 // This module handles API endpoints for photo analytics, view tracking, and admin insights.
 
+async function enforceInsightsRateLimit(c: Context, clientIp: string): Promise<Response | null> {
+  const rateLimit = await insightsRateLimiter.consume(clientIp);
+  if (!rateLimit.allowed) {
+    c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
+    return c.json(result.fail('insights.rateLimited', 429), 429);
+  }
+  return null;
+}
+
 // Register photo insights and view tracking routes onto Hono instance.
 export function registerInsightsApi(app: Hono<HonoEnv>) {
 
   // Public endpoint to record photo view event (Admin interactions are excluded server-side)
   app.post('/photo/view', async (c: Context) => {
     const clientIp = getClientIp(c);
-    const rateLimit = await insightsRateLimiter.consume(clientIp);
-    if (!rateLimit.allowed) {
-      throw new BizError('insights.rateLimited', 429);
-    }
+    const limited = await enforceInsightsRateLimit(c, clientIp);
+    if (limited) return limited;
 
     const body = await c.req.json<PhotoViewRecordBo>().catch(() => ({} as PhotoViewRecordBo));
     const visitorId = resolveSignedVisitorId(c);
@@ -45,10 +52,8 @@ export function registerInsightsApi(app: Hono<HonoEnv>) {
   // REST alias for public photo view tracking: POST /photos/:photoId/view
   app.post('/photos/:photoId/view', async (c: Context) => {
     const clientIp = getClientIp(c);
-    const rateLimit = await insightsRateLimiter.consume(clientIp);
-    if (!rateLimit.allowed) {
-      throw new BizError('insights.rateLimited', 429);
-    }
+    const limited = await enforceInsightsRateLimit(c, clientIp);
+    if (limited) return limited;
 
     const photoId = c.req.param('photoId') ?? '';
     const visitorId = resolveSignedVisitorId(c);
@@ -69,10 +74,8 @@ export function registerInsightsApi(app: Hono<HonoEnv>) {
   // Public endpoint to record photo share event
   app.post('/photo/share', async (c: Context) => {
     const clientIp = getClientIp(c);
-    const rateLimit = await insightsRateLimiter.consume(clientIp);
-    if (!rateLimit.allowed) {
-      throw new BizError('insights.rateLimited', 429);
-    }
+    const limited = await enforceInsightsRateLimit(c, clientIp);
+    if (limited) return limited;
 
     const body = await c.req.json<PhotoViewRecordBo>().catch(() => ({} as PhotoViewRecordBo));
     const visitorId = resolveSignedVisitorId(c);
@@ -93,10 +96,8 @@ export function registerInsightsApi(app: Hono<HonoEnv>) {
   // REST alias for photo share tracking: POST /photos/:photoId/share
   app.post('/photos/:photoId/share', async (c: Context) => {
     const clientIp = getClientIp(c);
-    const rateLimit = await insightsRateLimiter.consume(clientIp);
-    if (!rateLimit.allowed) {
-      throw new BizError('insights.rateLimited', 429);
-    }
+    const limited = await enforceInsightsRateLimit(c, clientIp);
+    if (limited) return limited;
 
     const photoId = c.req.param('photoId') ?? '';
     const visitorId = resolveSignedVisitorId(c);
