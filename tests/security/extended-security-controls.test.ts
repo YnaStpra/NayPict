@@ -282,4 +282,95 @@ describe("Extended security controls", () => {
     assert.match(webauthnApi, /enforceWebauthnWriteRateLimit/);
     assert.match(totpApi, /Retry-After/);
   });
+
+  it("enforces fail-closed backup key in production, presign size bounds, strict schemas, 429 Retry-After, and video cleanup", async () => {
+    const { backupService } = await import("@/server/service/backup-service");
+    const {
+      commentAddRequestSchema,
+      settingSetRequestSchema,
+      photoBatchEditRequestSchema,
+    } = await import("@/server/lib/request-validation");
+
+    const env = process.env as Record<string, string | undefined>;
+    const oldNodeEnv = env.NODE_ENV;
+    const oldBackupKey = env.BACKUP_ENCRYPTION_KEY;
+    const oldJwtSecret = env.JWT_SECRET;
+    try {
+      env.NODE_ENV = "production";
+      delete env.BACKUP_ENCRYPTION_KEY;
+      env.JWT_SECRET = "prod-jwt-secret-should-not-decrypt-backups-1234";
+      await assert.rejects(
+        () => backupService.createEncryptedBackup(),
+        (err: unknown) => err instanceof BizError && err.message === "backup.secretRequired",
+      );
+    } finally {
+      if (oldNodeEnv === undefined) delete env.NODE_ENV;
+      else env.NODE_ENV = oldNodeEnv;
+      if (oldBackupKey === undefined) delete env.BACKUP_ENCRYPTION_KEY;
+      else env.BACKUP_ENCRYPTION_KEY = oldBackupKey;
+      if (oldJwtSecret === undefined) delete env.JWT_SECRET;
+      else env.JWT_SECRET = oldJwtSecret;
+    }
+
+    await assert.rejects(
+      () =>
+        photoService.getPresignedUploadUrl(
+          { filename: "clip.mp4", fileType: "video/mp4", size: -5 },
+          "admin-user",
+        ),
+      (err: unknown) => err instanceof BizError && err.message === "param.invalid",
+    );
+
+    assert.equal(
+      commentAddRequestSchema.safeParse({ name: "Alice", content: "Nice shot" }).success,
+      false,
+    );
+    assert.equal(
+      settingSetRequestSchema.safeParse({
+        syncDelete: 1,
+        clearLast: 0,
+        photoDedup: 1,
+        unexpectedFlag: true,
+      }).success,
+      false,
+    );
+    assert.equal(
+      photoBatchEditRequestSchema.safeParse({ photoIds: ["p1"], extraField: "x" }).success,
+      false,
+    );
+
+    const root = process.cwd();
+    const photoServiceSrc = fs.readFileSync(
+      path.join(root, "src/server/service/photo-service.ts"),
+      "utf8",
+    );
+    const reactionApiSrc = fs.readFileSync(
+      path.join(root, "src/server/api/reaction-api.ts"),
+      "utf8",
+    );
+    const locationApiSrc = fs.readFileSync(
+      path.join(root, "src/server/api/location-api.ts"),
+      "utf8",
+    );
+    const insightsApiSrc = fs.readFileSync(
+      path.join(root, "src/server/api/insights-api.ts"),
+      "utf8",
+    );
+    const cspApiSrc = fs.readFileSync(
+      path.join(root, "src/server/api/csp-api.ts"),
+      "utf8",
+    );
+    const commentServiceSrc = fs.readFileSync(
+      path.join(root, "src/server/service/comment-service.ts"),
+      "utf8",
+    );
+
+    assert.match(photoServiceSrc, /cleanupRejectedVideoUpload/);
+    assert.match(photoServiceSrc, /verifyUploadedDerivativeObject/);
+    assert.match(reactionApiSrc, /Retry-After[\s\S]*429/);
+    assert.match(locationApiSrc, /Retry-After[\s\S]*429/);
+    assert.match(insightsApiSrc, /Retry-After[\s\S]*429/);
+    assert.match(cspApiSrc, /Retry-After[\s\S]*429/);
+    assert.match(commentServiceSrc, /new BizError\(['"]comment\.rateLimited['"],\s*429\)/);
+  });
 });

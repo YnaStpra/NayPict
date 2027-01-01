@@ -117,7 +117,9 @@ const backupService = {
   async createEncryptedBackup(password?: string): Promise<BackupResultVo> {
     const configuredSecret =
       process.env.BACKUP_ENCRYPTION_KEY?.trim() ||
-      process.env.JWT_SECRET?.trim();
+      (process.env.NODE_ENV !== "production"
+        ? process.env.JWT_SECRET?.trim()
+        : undefined);
     const secret =
       password && password.trim() ? password.trim() : configuredSecret;
 

@@ -5,7 +5,6 @@ import { settingService } from '@/server/service/setting-service';
 import { checkIsAdmin } from '@/server/security/security';
 import { getClientIp } from '@/server/lib/ip';
 import { locationRateLimiter } from '@/server/lib/rate-limiter';
-import BizError from '@/server/error/biz-error';
 import type { HonoEnv } from '../hono/type';
 
 // This module handles API endpoints for reverse geocoding photo GPS coordinates.
@@ -17,7 +16,8 @@ export function registerLocationApi(app: Hono<HonoEnv>) {
     const clientIp = getClientIp(c);
     const rateLimit = await locationRateLimiter.consume(clientIp);
     if (!rateLimit.allowed) {
-      throw new BizError('location.rateLimited', 429);
+      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
+      return c.json(result.fail('location.rateLimited', 429), 429);
     }
 
     // Security: Enforce public GPS privacy policy when hidePublicGps is enabled (cold-start safe)

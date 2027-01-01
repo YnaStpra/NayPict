@@ -10,6 +10,11 @@ import { settingService } from '@/server/service/setting-service';
 import { invalidatePhotoFastPathCache, photoService } from '@/server/service/photo-service';
 import { SettingRightClickGuardEnum } from '@/server/enums/setting-enum';
 import { sudoService } from '@/server/service/sudo-service';
+import {
+  landingPrioritySetRequestSchema,
+  parseValidatedJson,
+  settingSetRequestSchema,
+} from '@/server/lib/request-validation';
 import type { HonoEnv } from '../hono/type';
 
 // This module registers system settings related interfaces.
@@ -30,7 +35,7 @@ export function registerSettingApi(app: Hono<HonoEnv>) {
     const userId = getUserId();
     await sudoService.requireSudo(userId);
 
-    const body = await c.req.json<Setting>();
+    const body = await parseValidatedJson(c, settingSetRequestSchema, 16 * 1024) as Setting;
     await settingService.set(body);
     logSecurityAudit({
       action: 'SETTING_SET',
@@ -71,8 +76,8 @@ export function registerSettingApi(app: Hono<HonoEnv>) {
 
   // Update priority photo IDs (max 10) for the landing page infinite gallery and purge SSR landing cache.
   app.post('/setting/landing-priority', async (c: Context) => {
-    const body = await c.req.json<{ photoIds?: unknown }>().catch(() => ({ photoIds: [] }));
-    const savedIds = await settingService.setLandingPriorityPhotoIds(body?.photoIds);
+    const body = await parseValidatedJson(c, landingPrioritySetRequestSchema, 16 * 1024);
+    const savedIds = await settingService.setLandingPriorityPhotoIds(body.photoIds);
     invalidatePhotoFastPathCache();
 
     try {

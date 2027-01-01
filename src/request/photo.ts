@@ -95,7 +95,7 @@ export function photoRandomIdList(params: PhotoRandomIdListBo) {
 
 
 // Request presigned PUT URL for direct storage upload (S3 / Cloudflare R2).
-export function photoGetPresignedUploadUrl(params: { filename: string; fileType: string; storageId?: string }) {
+export function photoGetPresignedUploadUrl(params: { filename: string; fileType: string; storageId?: string; size?: number }) {
   return http.post<{ uploadUrl: string; key: string; storageId: string }>('/photo/presignedUploadUrl', params);
 }
 

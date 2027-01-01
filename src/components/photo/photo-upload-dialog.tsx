@@ -884,6 +884,7 @@ export function PhotoUploadDialog() {
             filename: compressedVideo.name,
             fileType: targetMimeType,
             storageId: targetStorageId || undefined,
+            size: compressedVideo.size,
           })
 
           await uploadFileDirectWithRetry(

@@ -32,6 +32,7 @@ export function registerCspApi(app: Hono<HonoEnv>) {
     const clientIp = getClientIp(c);
     const rateLimit = await cspReportRateLimiter.consume(clientIp);
     if (!rateLimit.allowed) {
+      c.header('Retry-After', String(Math.ceil(rateLimit.resetMs / 1000)));
       return c.json(result.fail('Too many CSP reports', 429), 429);
     }
 

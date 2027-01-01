@@ -40,6 +40,16 @@ import { readOrm } from '@/server/infra/db';
 import { fileTab } from '@/server/entity/file';
 import { FileTypeEnum } from '@/server/enums/file-enum';
 import { and, eq } from 'drizzle-orm';
+import {
+  parseValidatedJson,
+  photoAddDirectRequestSchema,
+  photoAddVideoRequestSchema,
+  photoBatchEditRequestSchema,
+  photoPresignedUploadUrlRequestSchema,
+  photoRotateRequestSchema,
+  photoSetAllowDownloadRequestSchema,
+  photoSetVisibilityRequestSchema,
+} from '@/server/lib/request-validation';
 import type { HonoEnv } from '../hono/type';
 
 // This module registers photo-related interfaces.
@@ -76,7 +86,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
     const limited = await enforceRateLimit(c, uploadRateLimiter, getClientIp(c), 'Upload rate limit exceeded. Please try again later.');
     if (limited) return limited;
 
-    const body = await c.req.json<{ filename: string; fileType: string; storageId?: string }>();
+    const body = await parseValidatedJson(c, photoPresignedUploadUrlRequestSchema, 16 * 1024);
     const data = await photoService.getPresignedUploadUrl(body, getUserId());
     return c.json(result.ok(data));
   });
@@ -141,7 +151,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
     const limited = await enforceRateLimit(c, uploadRateLimiter, userId || clientIp, 'Rate limit exceeded. Please try again later.');
     if (limited) return limited;
 
-    const body = await c.req.json<PhotoBatchEditBo>();
+    const body = await parseValidatedJson(c, photoBatchEditRequestSchema, 64 * 1024) as PhotoBatchEditBo;
     await photoService.batchEdit(body, userId);
     logSecurityAudit({
       action: 'PHOTO_BATCH_EDIT',
@@ -160,7 +170,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
     if (limited) return limited;
 
     const { streamSSE } = await import('hono/streaming');
-    const body = await c.req.json<PhotoBatchEditBo>();
+    const body = await parseValidatedJson(c, photoBatchEditRequestSchema, 64 * 1024) as PhotoBatchEditBo;
 
     logSecurityAudit({
       action: 'PHOTO_BATCH_EDIT_STREAM',
@@ -190,7 +200,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
     const limited = await enforceRateLimit(c, uploadRateLimiter, userId || clientIp, 'Rate limit exceeded. Please try again later.');
     if (limited) return limited;
 
-    const body = await c.req.json<PhotoSetVisibilityBo>();
+    const body = await parseValidatedJson(c, photoSetVisibilityRequestSchema, 64 * 1024) as PhotoSetVisibilityBo;
     await photoService.setVisibility(body, userId);
     logSecurityAudit({
       action: 'PHOTO_SET_VISIBILITY',
@@ -240,7 +250,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
       return c.json(result.fail('Rate limit exceeded. Please try again later.', 429), 429);
     }
 
-    const body = await c.req.json<PhotoRotateBo>();
+    const body = await parseValidatedJson(c, photoRotateRequestSchema, 16 * 1024) as PhotoRotateBo;
     const data = await photoService.rotatePhoto(body, userId);
 
     logSecurityAudit({
@@ -648,7 +658,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
 
   // Batch update photo download protection status (Admin only).
   app.post('/photo/setAllowDownload', async (c: Context) => {
-    const body = await c.req.json<PhotoSetAllowDownloadBo>();
+    const body = await parseValidatedJson(c, photoSetAllowDownloadRequestSchema, 64 * 1024) as PhotoSetAllowDownloadBo;
     const userId = getUserId();
     await photoService.setAllowDownload(body, userId);
     logSecurityAudit({
@@ -682,7 +692,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
       return c.json(result.fail('Upload rate limit exceeded. Please try again later.', 429), 429);
     }
 
-    const body = await c.req.json<PhotoAddVideoBo>();
+    const body = await parseValidatedJson(c, photoAddVideoRequestSchema, 2 * 1024 * 1024) as PhotoAddVideoBo;
     const data = await photoService.addVideo(body, getUserId());
     return c.json(result.ok(data));
   });
@@ -696,7 +706,7 @@ export function registerPhotoApi(app: Hono<HonoEnv>) {
       return c.json(result.fail('Upload rate limit exceeded. Please try again later.', 429), 429);
     }
 
-    const body = await c.req.json<PhotoAddDirectBo>();
+    const body = await parseValidatedJson(c, photoAddDirectRequestSchema, 768 * 1024) as PhotoAddDirectBo;
     const data = await photoService.addDirect(body, getUserId());
     return c.json(result.ok(data));
   });
